@@ -1,54 +1,22 @@
-import { useControls } from "leva";
-import ChunkBase from "./components/Chunking/ChunkBase";
-import PlanetBase from "./components/PlanetChunk/PlanetBase";
-import Base from "./components/Terrain/Base";
-import ThreeContainer from "./components/ThreeContainer";
-import GrassBase from "./components/GrassAgain/GrassBase";
-import InstanceBase from "./components/Instancing/InstanceBase";
-import DAGBase from "./components/DAG/DAGBase";
-import LightDarkBase from "./components/LightDarkBase/LightDarkBase";
+import { lazy, Suspense, useState } from "react";
+import { Canvas } from "@react-three/fiber";
+import { createWorld } from "./world/simulation";
+import Meadow from "./world/Meadow";
+import Hud from "./world/Hud";
 
-function App() {
-  const { scene } = useControls("Scene", {
-    scene: {
-      options: [
-        "grass",
-        "3x3 Land",
-        "Chunking",
-        "Planet",
-        "grassBase",
-        "Instancing",
-        "DAG",
-        "lightDark",
-      ],
-      value: "grassBase",
-    },
-  });
-  const renderScene = () => {
-    switch (scene) {
-      case "grass":
-        return <ThreeContainer />;
-      case "3x3 Land":
-        return <Base />;
-      case "Chunking":
-        return <ChunkBase />;
-      case "Planet":
-        return <PlanetBase />;
-      case "grassBase":
-        return <GrassBase />;
-      case "Instancing":
-        return <InstanceBase />;
-      case "DAG":
-        return <DAGBase />;
-      case "lightDark":
-        return <LightDarkBase />;
-    }
-  };
+const Lab = lazy(() => import("./Lab"));
+
+export default function App() {
+  const [world] = useState(createWorld);
+  if (new URLSearchParams(location.search).has("lab")) {
+    return <Suspense fallback={null}><Lab /></Suspense>;
+  }
   return (
     <>
-      <div style={{ width: "100vw", height: "100vh" }}>{renderScene()}</div>
+      <Canvas camera={{ fov: 58, near: 0.05, far: 450 }} dpr={[1, 1.5]}>
+        <Meadow world={world} />
+      </Canvas>
+      <Hud world={world} />
     </>
   );
 }
-
-export default App;

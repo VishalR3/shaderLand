@@ -1,12 +1,10 @@
 import { Vector3 } from "three";
-import Blade from "./Blade";
 import ImprovedBlade from "../ImprovedBlade/ImprovedBlade";
 import { useControls } from "leva";
-import { useThree } from "@react-three/fiber";
 const NUM_GRASS_PER_GRID = 3;
 const MAX_DISTANCE = 15;
 
-const getImprovedGrassBladesPostions = (posX, posZ) => {
+const useGrassBladePositions = (posX, posZ) => {
   const params = useControls("Grass", {
     distance: {
       value: MAX_DISTANCE,
@@ -34,8 +32,7 @@ const getImprovedGrassBladesPostions = (posX, posZ) => {
 };
 
 const Grass = () => {
-  const { camera } = useThree();
-  const { maxSize, posX, posZ } = useControls("QuadPlane", {
+  const { posX, posZ } = useControls("QuadPlane", {
     maxSize: {
       value: 100,
       min: 1,
@@ -48,7 +45,7 @@ const Grass = () => {
       value: 0,
     },
   });
-  const blades = getImprovedGrassBladesPostions(posX, posZ);
+  const blades = useGrassBladePositions(posX, posZ);
   return blades.map((blade, index) => <ImprovedBlade key={index} {...blade} />);
 };
 

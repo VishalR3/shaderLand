@@ -1,0 +1,261 @@
+import { memo, useEffect, useMemo, useState } from "react";
+import { useFrame } from "@react-three/fiber";
+import {
+  BufferAttribute, Color, CylinderGeometry, DodecahedronGeometry,
+  DoubleSide, MathUtils, PlaneGeometry, ShaderMaterial, Sphere, UniformsLib, UniformsUtils, Vector3,
+} from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { height } from "./terrain";
+
+// Each tile has a private random stream, independent of load order and remounts.
+function randomStream(x, z) {
+  let state = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ 9371;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function meadow(x, z) {
+  return 0.5 + 0.25 * Math.sin(0.55 * x + z * 0.23) +
+    0.25 * Math.sin(z * 0.78 - x * 0.42);
+}
+
+const leaves = new DodecahedronGeometry(1);
+const wood = new CylinderGeometry(0.08, 0.24, 1, 7).toNonIndexed();
+const tileSize = 32;
+
+function paint(geometry, color) {
+  const colors = new Float32Array(geometry.attributes.position.count * 3);
+  for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+  geometry.setAttribute("color", new BufferAttribute(colors, 3));
+  return geometry;
+}
+
+function grove(cx, cz) {
+  const random = randomStream(cx, cz);
+  const trees = [], parts = [];
+  // Jittered cells keep neighboring crowns apart, even across tile edges.
+  for (let i = 0; i < 9; i++) {
+    const x = cx + ((i % 3) - 1) * 10 + (random() - 0.5) * 5;
+    const z = cz + (Math.floor(i / 3) - 1) * 10 + (random() - 0.5) * 5;
+    const y = height(x, z);
+    if (y < 0.4 || random() < 0.44 || Math.hypot(x, z) < 6) continue;
+    const h = 3 + random() * 2.7;
+    trees.push({ x, z });
+    parts.push(paint(wood.clone().scale(1, h + 0.3, 1)
+      .translate(x, y + h / 2 - 0.15, z), new Color("#734637")));
+    const hue = 0.21 + random() * 0.07;
+    for (let j = 0; j < 5; j++) {
+      const angle = j * 2.4;
+      const spread = j ? h * 0.29 : 0;
+      const r = h * (0.28 + 0.11 * random());
+      const crown = leaves.clone().rotateY(random() * 6)
+        .scale(r, r * (j ? 0.83 : 1.14), r)
+        .translate(x + spread * Math.sin(angle), y + h * (j ? 0.91 : 1.18),
+          z + spread * Math.cos(angle));
+      parts.push(paint(crown, new Color().setHSL(hue, 0.61, j ? 0.13 + random() * 0.068 : 0.22)));
+    }
+  }
+
+  const ground = new PlaneGeometry(tileSize, tileSize, tileSize, tileSize)
+    .rotateX(-Math.PI / 2).translate(cx, 0, cz);
+  const { position, normal } = ground.attributes;
+  const colors = new Float32Array(position.count * 3);
+  const green = new Color("#649546"), light = new Color("#a6b749");
+  const sand = new Color("#e2be86"), color = new Color();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i);
+    const y = height(x, z);
+    position.setY(i, y);
+    // Central differences on global coordinates make adjacent normals agree.
+    normal.setXYZ(i, height(x - 0.5, z) - height(x + 0.5, z), 1,
+      height(x, z - 0.5) - height(x, z + 0.5));
+    color.copy(green).lerp(light, meadow(x, z))
+      .lerp(sand, 1 - MathUtils.smoothstep(y, 0.06, 0.42));
+    for (const tree of trees) {
+      const d2 = (tree.x - x) ** 2 + (tree.z - z) ** 2;
+      if (d2 < 12) color.multiplyScalar(0.33 + d2 * 0.055);
+    }
+    color.toArray(colors, i * 3);
+  }
+  ground.setAttribute("color", new BufferAttribute(colors, 3));
+  return parts.length ? mergeGeometries([ground.toNonIndexed(), ...parts]) : ground;
+}
+
+const Hill = memo(function Hill({ x, z }) {
+  const geometry = useMemo(() => grove(x, z), [x, z]);
+  // Fiber leaves primitive geometry disposal to its owner.
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh>
+      <primitive object={geometry} attach="geometry" />
+      <meshLambertMaterial vertexColors />
+    </mesh>
+  );
+});
+
+const trailLength = 7;
+const vertexShader = /* glsl */ `
+  uniform vec3 player, sun;
+  uniform vec3 trail[${trailLength}];
+  uniform float age;
+  uniform float time, wind, day, rain;
+  attribute vec4 root;
+  varying vec3 tint;
+  #include <fog_pars_vertex>
+
+  void main() {
+    vec2 delta = root.xz - player.xz;
+    float dist = length(delta);
+    float fade = 1.0 - smoothstep(21., 31., dist);
+    float contact = (1. - smoothstep(.1, 1.05, dist)) *
+      (1. - smoothstep(.45, 1.2, abs(root.y - player.y)));
+    vec2 away = delta / max(.05, dist);
+    // Older footprints release the blades gradually. Skip history outside
+    // the distance the character can cover during the recovery time.
+    if (dist < 10.) {
+      for (int i = 0; i < ${trailLength}; i++) {
+        vec2 offset = root.xz - trail[i].xz;
+        float d = length(offset);
+        float pressure = (1. - smoothstep(.1, .87, d)) *
+          (1. - (float(i) + age) / float(${trailLength}));
+        if (pressure > contact) {
+          contact = pressure;
+          away = offset / max(.05, d);
+        }
+      }
+    }
+    float wave = sin(dot(root.xz, vec2(.79, .41)) - time * 2.7);
+    float gust = sin(dot(root.xz, vec2(.29, -.56)) - time * 1.67);
+    float bend = (.07 + .32 * wind) * (.6 + .45 * wave + .35 * gust);
+    float angle = root.w * 115.0;
+    mat2 turn = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
+    vec3 p = position;
+    p.xz = turn * p.xz;
+    p.xz += p.y * p.y * (vec2(bend, bend * .32) + away * contact * .94);
+    p.y *= (1.0 - .67 * contact) * (1.0 - bend * bend);
+    p *= (.35 + .27 * root.w) * fade;
+    float patchTone = .5 + .25 * sin(.55 * root.x + .23 * root.z)
+                         + .25 * sin(.78 * root.z - .42 * root.x);
+    vec3 tip = mix(vec3(.17,.52,.092), vec3(.74,.81,.13), .65 * patchTone + .35 * root.w);
+    tint = mix(vec3(.043,.135,.027), tip, position.y);
+    #ifdef FLOWERS
+      if (position.y > 1.0) tint = root.w > .78 ? vec3(.79,.36,1.)
+        : (root.w < .39 ? vec3(1.,.56,.02) : vec3(1.,.975,.87));
+    #endif
+    tint *= mix(vec3(.059,.089,.19), vec3(1.05,1.,.91), day)
+            * (.66 + .34 * max(0., sun.y) + .09 * gust - .22 * rain);
+    vec4 mvPosition = viewMatrix * vec4(root.xyz + p, 1.);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+
+const fragmentShader = /* glsl */ `
+  varying vec3 tint;
+  #include <fog_pars_fragment>
+  void main() {
+    gl_FragColor = vec4(tint, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
+// One tuft has three tapered blades, with the tips bent independently.
+const blades = new Float32Array([
+  -.09,0,0, .09,0,0, -.29,.86,.05,
+  0,0,-.1, 0,0,.1, .03,1.,.26,
+  -.07,0,.07, .07,0,-.07, .32,.77,-.08,
+]);
+const flowers = new Float32Array([
+  -.025,0,0, .025,0,0, 0,1.13,0,
+  0,0,-.025, 0,0,.025, 0,1.13,0,
+  -.13,1.26,0, .13,1.26,0, 0,1.04,0,
+  0,1.26,-.13, 0,1.26,.13, 0,1.04,0,
+  -.14,1.21,0, 0,1.21,.14, .14,1.21,0,
+  -.14,1.21,0, 0,1.21,-.14, .14,1.21,0,
+]);
+
+const patchSize = 16;
+function seeds(cx, cz) {
+  const random = randomStream(cx, cz);
+  const grass = [], blooms = [];
+  for (let i = 0; i < 1800; i++) {
+    const x = cx + (random() - 0.5) * patchSize;
+    const z = cz + (random() - 0.5) * patchSize;
+    const y = height(x, z);
+    if (y < 0.14 + 0.21 * random()) continue;
+    grass.push(x, y - 0.03, z, random());
+    if (meadow(x, z) > 0.65 && random() < 0.27)
+      blooms.push(x, y - 0.03, z, random());
+  }
+  return [new Float32Array(grass), new Float32Array(blooms)];
+}
+
+const Patch = memo(function Patch({ x, z, materials }) {
+  const roots = useMemo(() => seeds(x, z), [x, z]);
+  // Three cannot infer a bounding sphere from our custom root attribute.
+  const bounds = useMemo(() => new Sphere(new Vector3(x, 1, z), 14), [x, z]);
+  return roots.map((points, i) => points.length > 0 && (
+    <mesh key={i} material={materials[i]}>
+      <instancedBufferGeometry boundingSphere={bounds} instanceCount={points.length / 4}>
+        <bufferAttribute attach="attributes-position" args={[i ? flowers : blades, 3]} />
+        <instancedBufferAttribute attach="attributes-root" args={[points, 4]} />
+      </instancedBufferGeometry>
+    </mesh>
+  ));
+});
+
+function grid(center, step, radius, render) {
+  const tiles = [];
+  const cx = Math.round(center.x / step), cz = Math.round(center.z / step);
+  for (let i = -radius; i <= radius; i++) {
+    for (let j = -radius; j <= radius; j++) {
+      tiles.push(render((cx + i) * step, (cz + j) * step));
+    }
+  }
+  return tiles;
+}
+
+export default function Land({ world }) {
+  const [center, setCenter] = useState({ x: 0, z: 0 });
+  const history = useMemo(() => ({
+    positions: Array.from({ length: trailLength }, () => world.player.clone()),
+    sampledAt: 0,
+  }), [world]);
+  const materials = useMemo(() => [{}, { FLOWERS: 1 }].map(defines => new ShaderMaterial({
+    defines, side: DoubleSide, vertexShader, fragmentShader, fog: true,
+    uniforms: {
+      ...UniformsUtils.clone(UniformsLib.fog),
+      trail: { value: history.positions }, age: { value: 0 },
+      player: { value: world.player }, sun: { value: world.sun },
+      time: { value: 0 }, wind: { value: 0 }, day: { value: 1 }, rain: { value: 0 },
+    },
+  })), [world, history]);
+  useEffect(() => () => materials.forEach(material => material.dispose()), [materials]);
+  useFrame(() => {
+    const step = 0.15;
+    if (world.time - history.sampledAt >= step) {
+      history.positions.unshift(history.positions.pop().copy(world.player));
+      history.sampledAt = world.time;
+    }
+    for (const { uniforms } of materials) {
+      uniforms.age.value = (world.time - history.sampledAt) / step;
+      uniforms.time.value = world.time;
+      uniforms.wind.value = world.wind;
+      uniforms.day.value = world.day;
+      uniforms.rain.value = world.rain;
+    }
+    const x = Math.round(world.player.x / patchSize) * patchSize;
+    const z = Math.round(world.player.z / patchSize) * patchSize;
+    if (center.x !== x || center.z !== z) setCenter({ x, z });
+  });
+  return (
+    <>
+      {grid(center, tileSize, 4, (x, z) => <Hill key={x + ":" + z} x={x} z={z} />)}
+      {grid(center, patchSize, 2, (x, z) => (
+        <Patch key={x + ":" + z} x={x} z={z} materials={materials} />
+      ))}
+    </>
+  );
+}

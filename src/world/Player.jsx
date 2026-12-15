@@ -1,0 +1,261 @@
+import { follow } from "./camera";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { MathUtils, Vector3 } from "three";
+import { height } from "./terrain";
+
+const { clamp, damp, lerp, smoothstep } = MathUtils;
+const up = new Vector3(0, 1, 0);
+const keys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight",
+  "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
+
+function useController() {
+  const canvas = useThree((s) => s.gl.domElement);
+  const input = useMemo(() => ({
+    held: new Set(), x: 0, z: 0, yaw: 0, pitch: 0.18, distance: 5.3,
+  }), []);
+
+  useEffect(() => {
+    let stick, orbit;
+    const release = () => {
+      input.held.clear();
+      input.x = input.z = 0;
+      stick = orbit = null;
+    };
+    const keydown = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || !keys.has(e.code) ||
+          e.target.closest?.("input, textarea, select, button, [contenteditable]")) return;
+      e.preventDefault();
+      input.held.add(e.code);
+    };
+    const keyup = (e) => input.held.delete(e.code);
+    const down = (e) => {
+      const point = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (e.pointerType === "touch" && e.offsetX < canvas.clientWidth / 3) {
+        if (stick) return;
+        stick = point;
+      } else {
+        if (orbit || e.button !== 0) return;
+        orbit = point;
+      }
+      canvas.setPointerCapture(e.pointerId);
+    };
+    const move = (e) => {
+      if (e.pointerId === stick?.id) {
+        input.x = (e.clientX - stick.x) / 48;
+        input.z = (e.clientY - stick.y) / 48;
+      } else if (e.pointerId === orbit?.id) {
+        input.yaw -= (e.clientX - orbit.x) * 0.005;
+        input.pitch = clamp(input.pitch + (e.clientY - orbit.y) * 0.004, 0.025, 1.05);
+        orbit.x = e.clientX;
+        orbit.y = e.clientY;
+      }
+    };
+    const end = (e) => {
+      if (e.pointerId === stick?.id) {
+        stick = null;
+        input.x = input.z = 0;
+      }
+      if (e.pointerId === orbit?.id) orbit = null;
+    };
+    const wheel = (e) => {
+      e.preventDefault();
+      const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+      input.distance = clamp(input.distance + pixels * 0.005, 3.2, 9);
+    };
+    const previousTouchAction = canvas.style.touchAction;
+    canvas.style.touchAction = "none";
+    const events = [
+      [window, "keydown", keydown], [window, "keyup", keyup], [window, "blur", release],
+      [canvas, "pointerdown", down], [canvas, "pointermove", move],
+      [canvas, "lostpointercapture", end], [canvas, "wheel", wheel, { passive: false }],
+    ];
+    events.forEach(([target, ...args]) => target.addEventListener(...args));
+    return () => {
+      events.forEach(([target, ...args]) => target.removeEventListener(...args));
+      canvas.style.touchAction = previousTouchAction;
+      release();
+    };
+  }, [canvas, input]);
+  return input;
+}
+
+export default function Player({ world }) {
+  const input = useController();
+  const root = useRef();
+  const body = useRef();
+  const scarf = useRef();
+  const shadow = useRef();
+  const legs = useRef([]);
+  const arms = useRef([]);
+  const knees = useRef([]);
+  const motion = useMemo(() => ({
+    distance: input.distance, lift: 0, phase: 0, velocity: new Vector3(), normal: new Vector3(),
+  }), [input]);
+
+  useFrame(({ camera }, delta) => {
+    const dt = Math.min(delta, 0.1);
+    const { player, time } = world;
+    const { held, yaw } = input;
+    const key = (a, b) => Number(held.has(a) || held.has(b));
+    const x = input.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft");
+    const z = input.z + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
+    const sprint = key("ShiftLeft", "ShiftRight") || Math.hypot(input.x, input.z) > 1.6;
+    const inWater = smoothstep(-player.y, 0.15, 0.76);
+    const speed = lerp(sprint ? 6.5 : 3.1, sprint ? 3.5 : 2.1, inWater) / Math.max(1, Math.hypot(x, z));
+    const { velocity, normal } = motion;
+    velocity.x = damp(velocity.x, (x * Math.cos(yaw) + z * Math.sin(yaw)) * speed, 15, dt);
+    velocity.z = damp(velocity.z, (z * Math.cos(yaw) - x * Math.sin(yaw)) * speed, 15, dt);
+    player.addScaledVector(velocity, dt);
+    const ground = height(player.x, player.z);
+    player.y = Math.max(ground, -0.81 + 0.045 * Math.sin(time * 3));
+    follow(camera, player, input, motion, dt);
+
+    root.current.position.copy(player);
+    const pace = velocity.length();
+    world.speed = pace;
+    if (pace > 0.01) {
+      const turn = Math.atan2(-velocity.x, -velocity.z) - root.current.rotation.y;
+      root.current.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-16 * dt));
+    }
+    motion.phase += dt * pace * lerp(3, 1.95, smoothstep(pace, 3, 6.5));
+    const amount = smoothstep(pace, 0, 2.7);
+    const step = Math.sin(motion.phase) * amount;
+    const swim = smoothstep(-player.y, 0.15, 0.76);
+    body.current.position.y = 0.69 + Math.abs(step) * 0.065 + 0.012 * Math.sin(time * 2.8);
+    body.current.rotation.x = -0.027 * pace - swim * 0.46;
+    body.current.rotation.z = step * 0.05;
+    scarf.current.rotation.x = -0.25 - pace * 0.125 + 0.12 * Math.sin(time * 6);
+    scarf.current.rotation.z = 0.38 + 0.18 * Math.sin(time * 5);
+    for (let i = 0; i < 2; i++) {
+      const sign = i ? 1 : -1;
+      const swing = step * sign;
+      legs.current[i].rotation.x = swing * (0.5 + pace * 0.04) + swim * 0.2;
+      knees.current[i].rotation.x = -Math.max(0, -sign * Math.cos(motion.phase)) * amount * 0.8;
+      arms.current[i].rotation.x = -swing * 0.78 + 0.12;
+      arms.current[i].rotation.z = sign * (0.14 + swim * (1 + Math.sin(time * 4) * 0.48));
+    }
+    shadow.current.visible = ground > 0;
+    if (shadow.current.visible) {
+      normal.set(height(player.x - 0.2, player.z) - height(player.x + 0.2, player.z), 0.4,
+        height(player.x, player.z - 0.2) - height(player.x, player.z + 0.2)).normalize();
+      shadow.current.quaternion.setFromUnitVectors(up, normal);
+      shadow.current.position.set(player.x, ground + 0.035, player.z);
+    }
+  }, -2);
+
+  return (
+    <>
+      <group ref={shadow}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[1, 0.72, 1]}>
+          <circleGeometry args={[0.47, 20]} />
+          <meshBasicMaterial color="#18251c" transparent opacity={0.33} depthWrite={false} />
+        </mesh>
+      </group>
+      <group ref={root}>
+        <group ref={body}>
+          {[-1, 1].map((side, i) => (
+            <group key={side}>
+              <group position={[side * 0.115, 0, 0]} ref={(node) => { legs.current[i] = node; }}>
+                <mesh position={[0, -0.15, 0]}>
+                  <cylinderGeometry args={[0.11, 0.085, 0.36, 8]} />
+                  <meshLambertMaterial color="#253349" />
+                </mesh>
+                <group position={[0, -0.3, 0]} ref={(node) => { knees.current[i] = node; }}>
+                  <mesh position={[0, -0.14, 0]}>
+                    <cylinderGeometry args={[0.088, 0.08, 0.28, 8]} />
+                    <meshLambertMaterial color="#344352" />
+                  </mesh>
+                  <mesh position={[0, -0.285, -0.04]} scale={[0.115, 0.12, 0.175]}>
+                    <dodecahedronGeometry args={[1]} />
+                    <meshLambertMaterial color="#583830" />
+                  </mesh>
+                </group>
+              </group>
+              <group position={[side * 0.24, 0.39, 0]} ref={(node) => { arms.current[i] = node; }}>
+                <mesh position={[0, -0.18, 0]}>
+                  <capsuleGeometry args={[0.09, 0.31, 3, 8]} />
+                  <meshLambertMaterial color="#ed8a21" />
+                </mesh>
+                <mesh position={[0, -0.425, -0.04]}>
+                  <icosahedronGeometry args={[0.089, 1]} />
+                  <meshLambertMaterial color="#603933" />
+                </mesh>
+              </group>
+            </group>
+          ))}
+          <mesh position={[0, 0.18, 0]} scale={[1, 1, 0.82]}>
+            <cylinderGeometry args={[0.235, 0.32, 0.6, 10]} />
+            <meshLambertMaterial color="#ffae25" />
+          </mesh>
+          <mesh position={[0, 0.49, 0]}>
+            <cylinderGeometry args={[0.23, 0.295, 0.14, 10]} />
+            <meshLambertMaterial color="#df3223" />
+          </mesh>
+          <group ref={scarf} position={[0.19, 0.53, 0.175]}>
+            <mesh position={[0, -0.305, 0]}>
+              <boxGeometry args={[0.12, 0.64, 0.045]} />
+              <meshLambertMaterial color="#ff4027" />
+            </mesh>
+          </group>
+          <mesh position={[0, 0.72, 0]}>
+            <icosahedronGeometry args={[0.285, 1]} />
+            <meshLambertMaterial color="#402933" />
+          </mesh>
+          <mesh position={[0, 0.695, -0.115]} scale={[1, 1, 0.87]}>
+            <icosahedronGeometry args={[0.23, 1]} />
+            <meshLambertMaterial color="#f09d69" />
+          </mesh>
+          {[-1, 1].map((side) => (
+            <mesh key={side} position={[side * 0.088, 0.69, -0.298]} scale={[1, 1.7, 1]}>
+              <sphereGeometry args={[0.023, 6, 5]} />
+              <meshBasicMaterial color="#271e26" />
+            </mesh>
+          ))}
+          <group position={[0, 0.84, 0]} rotation={[0.09, 0, -0.055]}>
+            <mesh>
+              <cylinderGeometry args={[0.33, 0.48, 0.055, 16]} />
+              <meshLambertMaterial color="#fed481" />
+            </mesh>
+            <mesh position={[0, 0.125, 0]}>
+              <cylinderGeometry args={[0.205, 0.295, 0.235, 12]} />
+              <meshLambertMaterial color="#ffc65f" />
+            </mesh>
+            <mesh position={[0, 0.065, 0]}>
+              <cylinderGeometry args={[0.27, 0.302, 0.076, 12]} />
+              <meshLambertMaterial color="#864829" />
+            </mesh>
+            <mesh position={[-0.264, 0.205, 0.114]} rotation={[0.21, 0, 0.55]} scale={[0.058, 0.19, 0.032]}>
+              <octahedronGeometry args={[1]} />
+              <meshLambertMaterial color="#40ceac" />
+            </mesh>
+          </group>
+          <group position={[0, 0.205, 0.237]}>
+            <mesh scale={[0.245, 0.265, 0.143]}>
+              <dodecahedronGeometry args={[1]} />
+              <meshLambertMaterial color="#186063" />
+            </mesh>
+            <mesh position={[0, -0.055, 0.103]}>
+              <boxGeometry args={[0.265, 0.175, 0.087]} />
+              <meshLambertMaterial color="#278582" />
+            </mesh>
+            <mesh position={[0, 0.018, 0.155]}>
+              <boxGeometry args={[0.05, 0.075, 0.025]} />
+              <meshLambertMaterial color="#ffc252" />
+            </mesh>
+            <mesh position={[0, 0.17, 0.078]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.085, 0.085, 0.48, 10]} />
+              <meshLambertMaterial color="#fae1b4" />
+            </mesh>
+            {[-1, 1].map((side) => (
+              <mesh key={side} position={[side * 0.139, 0.17, 0.078]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.092, 0.092, 0.043, 10]} />
+                <meshLambertMaterial color="#6a3724" />
+              </mesh>
+            ))}
+          </group>
+        </group>
+      </group>
+    </>
+  );
+}

@@ -2,17 +2,17 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Sky, Stats } from "@react-three/drei";
 import GrassLand from "./GrassLand";
 import GrassBed from "./GrassBed";
-import { Leva, useControls } from "leva";
+import { useControls } from "leva";
 import CloudsBase from "./CloudsBase";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import Forest from "./Forest";
-import CharacterMove from "./CharacterMove";
 
 const GrassBase = () => {
-  const [cameraLookPosition, setCameraLookPosition] = useState([0, 5, 0]);
   const { scale } = useControls("Terrain", {
     scale: {
       value: 200,
+      min: 2,
+      max: 200,
       step: 2,
     },
   });
@@ -56,13 +56,8 @@ const GrassBase = () => {
       />
       <CloudsBase />
       <fog attach={"fog"} color="white" near={20} far={300} />
-      <OrbitControls target={cameraLookPosition} />
-      {/* <CharacterMove
-        cameraLookPosition={cameraLookPosition}
-        setCameraLookPosition={setCameraLookPosition}
-      /> */}
+      <OrbitControls target={[0, 5, 0]} />
       <Stats />
-      <Leva hidden />
     </Canvas>
   );
 };
