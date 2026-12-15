@@ -12,7 +12,10 @@ const actions = {
   reverse: "Turn 180°",
   look: "Hold for free look",
   bow: "Draw / stow bow",
-  interact: "Rest / explore",
+  interact: "Camp / explore",
+  ride: "Summon / dismiss horse",
+  pack: "Backpack",
+  collect: "Gather supplies",
   photo: "Photo mode",
   hide: "Hide HUD",
   mute: "Mute",
@@ -80,8 +83,9 @@ function Keybindings({ world, back }) {
       </div>
       <p>
         Drag to orbit with the bow stowed. With it drawn, hold the free-look key
-        and swipe, or use the look keys. Hold left click to charge, release to
-        fire. Scroll sideways to orbit, vertically to zoom.
+        and swipe, or use the look keys. While aiming, move to either edge to
+        keep turning. Hold left click to charge, release to fire. Scroll
+        sideways to orbit, vertically to zoom.
       </p>
       <div className="row">
         <button onClick={() => change({ ...bindings })}>
@@ -160,7 +164,7 @@ export default function Menu({ world, mode, go }) {
           <p>
             {world.begun
               ? "Your expedition is on hold."
-              : "Roam three habitats, discover camps and outpace the pack."}
+              : "Ride across six habitats, take camp contracts and outpace the pack."}
           </p>
           <nav>
             <button className="primary" onClick={() => go("play")}>

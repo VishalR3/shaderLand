@@ -1,3 +1,4 @@
+import { record } from "./contracts.js";
 import { height } from "./terrain.js";
 import { randomStream } from "./random.js";
 
@@ -13,6 +14,9 @@ export const bindings = {
   look: "Space",
   bow: "KeyB",
   interact: "KeyF",
+  pack: "KeyI",
+  collect: "KeyG",
+  ride: "KeyR",
   photo: "KeyP",
   hide: "KeyH",
   mute: "KeyM",
@@ -108,6 +112,7 @@ export function interact(w) {
   const site = w.nearest;
   if (!site || distance(w.player, site) > 5) return;
   w.until = w.time + 2.5;
+  if (site.kind === "Ruins") record(w, "explore", site.id);
   if (site.kind === "Camp") {
     w.hp = w.stamina = 100;
     w.saved = site;
@@ -117,6 +122,13 @@ export function interact(w) {
   } else if (!w.visited.has(site.id)) {
     w.visited.add(site.id);
     w.score += 75;
+    if (site.kind === "Ruins")
+      w.drops.push({
+        x: w.player.x,
+        z: w.player.z,
+        key: "Artifact",
+        until: w.time + 180,
+      });
     w.message = site.kind + " discovered · +75";
   } else w.message = "Already explored";
 }
@@ -124,7 +136,14 @@ export function interact(w) {
 export function sprinting(w, requested, dt) {
   if (w.stamina >= 28) w.exhausted = false;
   const active = requested && !w.exhausted && w.stamina > 0;
-  w.stamina = Math.min(100, Math.max(0, w.stamina + (active ? -19 : 13) * dt));
+  w.stamina = Math.min(
+    100,
+    Math.max(
+      0,
+      w.stamina +
+        (active ? (w.gear.includes("Scout boots") ? -9.5 : -19) : 13) * dt,
+    ),
+  );
   if (!w.stamina) w.exhausted = true;
   return active;
 }
@@ -136,6 +155,13 @@ export function respawn(w) {
   w.player.set(x, height(x, z), z);
   w.cancelAim?.();
   w.score = w.bank;
+  w.bag = {};
+  w.mounted = false;
+  if (["night", "roam"].includes(w.mission?.id)) {
+    w.mission.seen.clear();
+    w.mission.tracking = false;
+    w.mission.count = 0;
+  }
   w.found.clear();
   w.hp = w.stamina = 100;
   w.exhausted = false;
@@ -175,7 +201,13 @@ export function predator(w, a, dt) {
   a.phase += dt * 5;
   if (d > 1 + a.radius) return wolf ? 4.45 : 3.7;
   if (w.time - w.hitAt >= 1.25) {
-    w.hp = Math.max(0, w.hp - (wolf ? 14 : 26));
+    w.hp = Math.max(
+      0,
+      w.hp -
+        Math.round(
+          (wolf ? 14 : 26) * (w.gear.includes("Trail coat") ? 0.7 : 1),
+        ),
+    );
     w.hitAt = w.time;
     w.message = a.kind.name + " attack";
     w.until = w.time + 1;

@@ -105,6 +105,9 @@ export function tickShots(world, dt) {
         let text = hit.kind.name + " · " + hit.hp + " HP";
         if (!hit.hp) {
           hit.death = world.time;
+          const {x,z}=hit.position;
+          world.drops.push({x,z,key:"Food",until:world.time+120});
+          if(!hit.fish)world.drops.push({x:x+.45,z,key:"Hide",until:world.time+120});
           const reward = hit.kind.hp * 25;
           world.score += reward;
           world.found.add(hit.kind.name);

@@ -7,6 +7,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { height } from "./terrain";
 
+import {latitude} from "./biomes";
 import { climate, obstacles, randomStream, tileSize } from "./habitat";
 
 function meadow(x, z) {
@@ -51,17 +52,17 @@ function grove(cx, cz,far) {
   const trees = [], parts = [];
   for (const { x,y,z,h,radius,zone,rock } of obstacles(cx,cz)) {
     if (rock) {
-      parts.push(paint(leaves.clone().scale(radius, h, radius).translate(x,y,z), new Color("#817b72")));
+      parts.push(paint(leaves.clone().scale(radius, h, radius).translate(x,y,z), new Color(zone==="Badlands"?"#b5552e":zone==="Frostwood"?"#d5ebf4":"#817b72")));
       continue;
     }
     trees.push({ x, z });
     parts.push(paint(wood.clone().scale(1, h + 0.3, 1)
       .translate(x, y + h / 2 - 0.15, z), new Color("#734637")));
-    if (zone === "Pinewood") {
+    if (zone === "Pinewood"||zone==="Frostwood") {
       for (let i = 0; i < 3; i++) {
         const r = h * (.39 - i * .066);
         parts.push(paint(pine.clone().scale(r,h*.86,r).translate(x,y+h*(.77+i*.27),z),
-          new Color(["#174639","#246148","#377455"][i])));
+          new Color(zone==="Frostwood"?["#386373","#98c7d6","#edfaff"][i]:["#174639","#246148","#377455"][i])));
       }
       continue;
     }
@@ -69,7 +70,7 @@ function grove(cx, cz,far) {
       parts.push(paint(leaves.clone().scale(h*.85,h*.23,h*.72).translate(x,y+h,z),new Color("#95933b")));
       continue;
     }
-    const hue = 0.21 + random() * 0.07;
+    const hue = zone==="Autumn Grove"?.018+random()*.086:.21+random()*.07;
     for (let j = 0; j < 5; j++) {
       const angle = j * 2.4;
       const spread = j ? h * 0.29 : 0;
@@ -78,7 +79,7 @@ function grove(cx, cz,far) {
         .scale(r, r * (j ? 0.83 : 1.14), r)
         .translate(x + spread * Math.sin(angle), y + h * (j ? 0.91 : 1.18),
           z + spread * Math.cos(angle));
-      parts.push(paint(crown, new Color().setHSL(hue, 0.61, j ? 0.13 + random() * 0.068 : 0.22)));
+      parts.push(paint(crown, new Color().setHSL(hue, .74, zone==="Autumn Grove"?.31+random()*.18:j ? 0.13 + random() * 0.068 : 0.22)));
     }
   }
 
@@ -89,6 +90,7 @@ function grove(cx, cz,far) {
   const colors = new Float32Array(position.count * 3);
   const green = new Color("#649546"), light = new Color("#a6b749");
   const straw = new Color("#d7a350"), moss = new Color("#306149");
+  const ice=new Color("#dfedf9"),rust=new Color("#c47448"),maple=new Color("#b7913c");
   const sand = new Color("#e2be86"), color = new Color();
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), z = position.getZ(i);
@@ -98,8 +100,10 @@ function grove(cx, cz,far) {
     normal.setXYZ(i, height(x - 0.5, z) - height(x + 0.5, z), 1,
       height(x, z - 0.5) - height(x, z + 0.5));
     const c = climate(x,z);
+    const belt=latitude(x,z);
     color.copy(green).lerp(light, meadow(x, z))
       .lerp(c > 0 ? straw : moss, MathUtils.smoothstep(Math.abs(c), .34, .76))
+      .lerp(belt<0?ice:c>.02?rust:maple, MathUtils.smoothstep(Math.abs(belt),.54,.75))
       .lerp(sand, 1 - MathUtils.smoothstep(y, 0.06, 0.42));
     for (const tree of trees) {
       const d2 = (tree.x - x) ** 2 + (tree.z - z) ** 2;
@@ -171,6 +175,9 @@ const vertexShader = /* glsl */ `
     float climate = sin(root.x * .023 + .75 * sin(root.z * .021));
     tint *= mix(vec3(1.), climate > 0. ? vec3(1.65,.76,.46) : vec3(.35,.62,.84),
                 smoothstep(.34,.76,abs(climate)));
+    float belt=sin(root.z*.016+.21*sin(root.x*.04));
+    vec3 seasonal=belt<0.?vec3(.55,.76,.9):climate>.02?vec3(.62,.25,.05):vec3(.69,.31,.03);
+    tint=mix(tint,seasonal*(.35+position.y),smoothstep(.54,.75,abs(belt)));
     #ifdef FLOWERS
       if (position.y > 1.0) tint = root.w > .78 ? vec3(.79,.36,1.)
         : (root.w < .39 ? vec3(1.,.56,.02) : vec3(1.,.975,.87));
@@ -216,6 +223,8 @@ function seeds(cx, cz) {
     const z = cz + (random() - 0.5) * patchSize;
     const y = height(x, z);
     if (y < 0.14 + 0.21 * random()) continue;
+    const belt=latitude(x,z);
+    if((belt<-.64||belt>.64&&climate(x,z)>.02)&&random()<.87)continue;
     grass.push(x, y - 0.03, z, random());
     if (meadow(x, z) > 0.65 && random() < 0.27)
       blooms.push(x, y - 0.03, z, random());

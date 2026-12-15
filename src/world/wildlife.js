@@ -3,21 +3,70 @@ import { Vector3 } from "three";
 import { height } from "./terrain.js";
 import { biome, separate } from "./habitat.js";
 
-// Relative frequencies in meadow, pinewood and savanna.
+import { zones } from "./biomes.js";
+// Relative frequencies in the order of zones.
 export const species = [
-  { name: "Rabbit", weights: [30, 15, 8], size: 0.52, hp: 1, color: "#d1b79b" },
-  { name: "Deer", weights: [28, 25, 10], size: 1.42, hp: 2, color: "#bb6935" },
-  { name: "Dog", weights: [16, 6, 9], size: 0.85, hp: 1, color: "#be6630" },
-  { name: "Wolf", weights: [6, 23, 3], size: 1.08, hp: 2, color: "#626b78" },
-  { name: "Bear", weights: [3, 20, 1], size: 1.68, hp: 4, color: "#603829" },
-  { name: "Elephant", weights: [1, 0, 21], size: 3.1, hp: 6, color: "#84818a" },
-  { name: "Boar", weights: [10, 11, 13], size: 1, hp: 2, color: "#593f36" },
-  { name: "Zebra", weights: [0, 0, 35], size: 1.58, hp: 2, color: "#f0eddc" },
+  {
+    name: "Rabbit",
+    weights: [30, 15, 8, 26, 22, 20],
+    size: 0.52,
+    hp: 1,
+    color: "#d1b79b",
+  },
+  {
+    name: "Deer",
+    weights: [28, 25, 10, 22, 7, 35],
+    size: 1.42,
+    hp: 2,
+    color: "#bb6935",
+  },
+  {
+    name: "Dog",
+    weights: [16, 6, 9, 5, 15, 9],
+    size: 0.85,
+    hp: 1,
+    color: "#be6630",
+  },
+  {
+    name: "Wolf",
+    weights: [6, 23, 3, 29, 11, 6],
+    size: 1.08,
+    hp: 2,
+    color: "#626b78",
+  },
+  {
+    name: "Bear",
+    weights: [3, 20, 1, 16, 0, 10],
+    size: 1.68,
+    hp: 4,
+    color: "#603829",
+  },
+  {
+    name: "Elephant",
+    weights: [1, 0, 21, 0, 5, 0],
+    size: 3.1,
+    hp: 6,
+    color: "#84818a",
+  },
+  {
+    name: "Boar",
+    weights: [10, 11, 13, 2, 20, 20],
+    size: 1,
+    hp: 2,
+    color: "#593f36",
+  },
+  {
+    name: "Zebra",
+    weights: [0, 0, 35, 0, 20, 0],
+    size: 1.58,
+    hp: 2,
+    color: "#f0eddc",
+  },
   { name: "Fish", size: 0.42, hp: 1, color: "#ff863b" },
 ];
 const land = species.filter((s) => s.weights);
 export function chooseSpecies(zone, roll) {
-  const index = ["Meadow", "Pinewood", "Savanna"].indexOf(zone);
+  const index = zones.indexOf(zone);
   let ticket = roll * land.reduce((sum, s) => sum + s.weights[index], 0);
   return land.find((s) => (ticket -= s.weights[index]) < 0);
 }

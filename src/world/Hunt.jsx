@@ -31,6 +31,8 @@ export default function Hunt({ world }) {
         (2 * (e.clientX - box.left)) / box.width - 1,
         1 - (2 * (e.clientY - box.top)) / box.height,
       );
+      const edge=Math.min(1,Math.max(0,(Math.abs(aim.cursor.x)-.76)/.24));
+      world.edgeTurn=Math.sign(aim.cursor.x)*edge;
       aim.active = true;
     }
     world.cancelAim = cancel;
@@ -111,7 +113,7 @@ export default function Hunt({ world }) {
         world.aimYaw = yaw;
         start.copy(world.player);
         start.x -= 0.48 * Math.sin(yaw) - 0.42 * Math.cos(yaw);
-        start.y += 1.12;
+        start.y += 1.12+(world.mounted?.87:0);
         start.z -= 0.48 * Math.cos(yaw) + 0.42 * Math.sin(yaw);
         if (aim.fire) {
           launch(world, start, end);

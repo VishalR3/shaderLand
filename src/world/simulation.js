@@ -1,3 +1,4 @@
+import { supplies } from "./supplies.js";
 import { expedition } from "./expedition.js";
 import { newHunt } from "./game.js";
 import { Vector3, MathUtils } from "three";
@@ -5,6 +6,7 @@ import { Vector3, MathUtils } from "three";
 export function createWorld() {
   return {
     ...newHunt(),
+    ...supplies(),
     ...expedition(),
     player: new Vector3(),
     sun: new Vector3(),

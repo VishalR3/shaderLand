@@ -4,8 +4,8 @@ import { height } from "./terrain.js";
 const { damp, lerp } = MathUtils;
 
 export function follow(camera, player, input, motion, dt) {
-  motion.distance = damp(motion.distance, input.distance, 10, dt);
-  const anchor = player.y + 1.12;
+  motion.distance = damp(motion.distance, input.distance+(input.riding?1.8:0), 10, dt);
+  const anchor = player.y + 1.12+(input.riding?.87:0);
   const radius = motion.distance * Math.cos(input.pitch);
   const dx = Math.sin(input.yaw) * radius;
   const dz = Math.cos(input.yaw) * radius;

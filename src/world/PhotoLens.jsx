@@ -1,3 +1,4 @@
+import {photoTaken} from "./contracts";
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -85,6 +86,7 @@ export default function PhotoLens({ world }) {
     } else gl.render(scene, camera);
     if (world.savePhoto) {
       world.savePhoto = false;
+      photoTaken(world,camera);
       savePhoto(gl.domElement);
     }
   }, 1);

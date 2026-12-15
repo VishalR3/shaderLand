@@ -120,6 +120,9 @@ export default function Player({ world }) {
     const playing=world.mode==="play",photo=world.mode==="photo";
     const dt = playing ? Math.min(delta, 0.1):0;
     const keys=world.keys;
+    // Let the pointer keep turning the camera at the edge of a laptop screen.
+    if(playing&&world.draw!==null)input.yaw-=dt*2.65*(world.edgeTurn||0);
+    input.riding=world.mounted;
     input.yaw+=world.turn+Math.min(.1,delta)*2.7*(Number(input.held.has(keys.orbitLeft))-Number(input.held.has(keys.orbitRight)));
     world.turn=0;
     world.heading=input.yaw;
@@ -139,13 +142,19 @@ export default function Player({ world }) {
     const key = (a, b) => Number(held.has(a) || held.has(b));
     const x = input.x + key(keys.right, "ArrowRight") - key(keys.left, "ArrowLeft");
     const z = input.z + key(keys.back, "ArrowDown") - key(keys.forward, "ArrowUp");
-    const sprint = sprinting(world, (x!==0||z!==0)&&(key(keys.sprint,"ShiftRight") || Math.hypot(input.x, input.z)>1.6),dt);
+    const fast=(x!==0||z!==0)&&(key(keys.sprint,"ShiftRight")||Math.hypot(input.x,input.z)>1.6);
+    const sprint=sprinting(world,!world.mounted&&fast,dt);
     const inWater = smoothstep(-player.y, 0.15, 0.76);
-    const speed = lerp(sprint ? 6.5 : 3.1, sprint ? 3.5 : 2.1, inWater) / Math.max(1, Math.hypot(x, z));
+    const speed = (world.mounted ? (fast ? 15 : 10) : lerp(sprint ? 6.5 : 3.1, sprint ? 3.5 : 2.1, inWater)) / Math.max(1, Math.hypot(x, z));
     const { velocity, normal } = motion;
     velocity.x = damp(velocity.x, (x * Math.cos(yaw) + z * Math.sin(yaw)) * speed, 15, dt);
     velocity.z = damp(velocity.z, (z * Math.cos(yaw) - x * Math.sin(yaw)) * speed, 15, dt);
-    player.addScaledVector(velocity, dt);
+    // Substep the faster mount so it cannot skip a trunk on a slow frame.
+    const steps=Math.max(1,Math.ceil(velocity.length()*dt/.32));
+    for(let i=0;i<steps;i++){
+      player.addScaledVector(velocity,dt/steps);
+      separate(player,world.mounted?.51:.31,world.objects);
+    }
     const tile = Math.round(player.x/tileSize)+":"+Math.round(player.z/tileSize);
     if (tile !== world.tile) {
       world.objects=nearby(player.x,player.z);
@@ -157,27 +166,30 @@ export default function Player({ world }) {
       }
       world.tile=tile;
     }
-    separate(player,.31,world.objects);
+    separate(player,world.mounted?.51:.31,world.objects);
     locate(world);
     const ground = height(player.x, player.z);
-    player.y = Math.max(ground, -0.81 + 0.045 * Math.sin(time * 3));
+    player.y = world.mounted?Math.max(0,ground):Math.max(ground, -0.81 + 0.045 * Math.sin(time * 3));
     follow(camera, player, input, motion, dt);
 
     root.current.position.copy(player);
+    if(world.mounted)root.current.position.y+=.87+.04*Math.sin(time*2.5);
     const pace = velocity.length();
     world.speed = pace;
     const aiming=world.equipped&&(world.draw!==null || time-world.released<.24);
-    if (aiming) root.current.rotation.y=world.aimYaw;
+    if(pace>.04)world.rideYaw=Math.atan2(-velocity.x,-velocity.z);
+    if(world.equipped) root.current.rotation.y=yaw;
+    else if(world.mounted)root.current.rotation.y=world.rideYaw;
     else if (pace > 0.01) {
       const turn = Math.atan2(-velocity.x, -velocity.z) - root.current.rotation.y;
       root.current.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-16 * dt));
     }
     motion.phase += dt * pace * lerp(3, 1.95, smoothstep(pace, 3, 6.5));
     const amount = smoothstep(pace, 0, 2.7);
-    const step = Math.sin(motion.phase) * amount;
+    const step = world.mounted?0:Math.sin(motion.phase)*amount;
     const swim = smoothstep(-player.y, 0.15, 0.76);
     body.current.position.y = 0.69 + Math.abs(step) * 0.065 + 0.012 * Math.sin(time * 2.8);
-    body.current.rotation.x = -0.027 * pace - swim * 0.46;
+    body.current.rotation.x = -(world.mounted?.006:.027) * pace - swim * 0.46;
     body.current.rotation.z = step * 0.05;
     scarf.current.rotation.x = -0.25 - pace * 0.125 + 0.12 * Math.sin(time * 6);
     scarf.current.rotation.z = 0.38 + 0.18 * Math.sin(time * 5);
@@ -186,6 +198,8 @@ export default function Player({ world }) {
       const swing = step * sign;
       legs.current[i].rotation.x = swing * (0.5 + pace * 0.04) + swim * 0.2;
       knees.current[i].rotation.x = -Math.max(0, -sign * Math.cos(motion.phase)) * amount * 0.8;
+      legs.current[i].rotation.z=world.mounted?sign*.57:0;
+      if(world.mounted){legs.current[i].rotation.x=.73;knees.current[i].rotation.x=-1;}
       arms.current[i].rotation.y=0;
       arms.current[i].rotation.x = -swing * 0.78 + 0.12;
       arms.current[i].rotation.z = sign * (0.14 + swim * (1 + Math.sin(time * 4) * 0.48));
@@ -202,6 +216,14 @@ export default function Player({ world }) {
       shadow.current.position.set(player.x, ground + 0.035, player.z);
     }
   }, -2);
+
+  // The cursor direction is available after the camera and targeting updates.
+  useFrame(()=>{
+    if(world.mode!=="play"||!world.equipped)return;
+    const tracking=world.draw!==null || world.time-world.released<.24;
+    root.current.rotation.y=tracking?world.aimYaw:world.heading;
+    if(world.mounted)world.rideYaw=root.current.rotation.y;
+  },-.25);
 
   return (
     <>

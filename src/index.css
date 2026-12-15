@@ -90,3 +90,17 @@ kbd {color:#ffe29a; background:#0f2425; padding:3px 7px; border-radius:4px;}
   .stat meter {width:52px;}
   .feedback {bottom:18%;}
 }
+.journal .sheet {max-height:80dvh;overflow:auto;scrollbar-color:#72917c transparent;}
+.journal .tabs { display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px; }
+.journal .tabs button,.journal article button {background:#ffffff12;padding:8px 12px;}
+.journal .tabs button[aria-pressed=true],.journal article .primary {background:#ffe29a;color:#16342a;}
+.journal button:disabled {opacity:.5;cursor:default;}
+.journal article {display:flex;align-items:center;gap:10px;padding:14px 0;border-top:1px solid #ffffff24;}
+.journal article :first-child {flex:1;}
+.journal article p {margin:3px 0;}
+.journal article em,.journal .notice,.journal b,.contract-line {font:550 12px system-ui;color:#ffd994;}
+.journal .notice {position:sticky;bottom:0;background:#122c24;}
+.journal .notice:not(:empty){padding:10px;}
+.marker+.marker {margin-left:6px;}
+.feedback {max-width:95vw;width:max-content;}
+@media (max-width:600px){.journal article{flex-wrap:wrap;}.journal .sheet{width:84vw;}.journal .sheet h2{font-size:30px;}.journal .tabs button{font-size:12px;padding:6px;}.feedback{bottom:12%;}}

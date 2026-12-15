@@ -1,3 +1,6 @@
+import Journal from "./world/Journal";
+import { gather } from "./world/forage";
+import { loadCamp } from "./world/supplies";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { createWorld, advance } from "./world/simulation";
@@ -13,6 +16,7 @@ const Lab = lazy(() => import("./Lab"));
 function Wildlands() {
   const [world] = useState(() => {
     const w = createWorld();
+    loadCamp(w);
     advance(w, 0);
     return w;
   });
@@ -39,7 +43,8 @@ function Wildlands() {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const { keys, mode } = world;
       if (e.code === "Escape") {
-        if (mode === "keys") go(world.begun ? "pause" : "home");
+        if (mode === "pack" || mode === "camp") go("play");
+        else if (mode === "keys") go(world.begun ? "pause" : "home");
         else if (mode === "photo" || mode === "pause") go("play");
         else if (mode === "play") go("pause");
         return;
@@ -49,10 +54,17 @@ function Wildlands() {
         go("play");
         return;
       }
+      if ((mode === "pack" || mode === "camp") && e.code === keys.pack) {
+        go("play");
+        return;
+      }
       if (mode !== "play") return;
+      if (e.code === keys.pack) go("pack");
+      if (e.code === keys.ride) world.toggleRide();
+      if (e.code === keys.collect) gather(world);
       if (e.code === keys.photo) go("photo");
       if (e.code === keys.bow) world.toggleBow();
-      if (e.code === keys.interact) interact(world);
+      if (e.code === keys.interact) world.useSite();
       if (e.code === keys.reverse) world.turn += Math.PI;
       if (e.code === keys.look) world.looking = true;
       if (e.code === keys.mute) world.muted = !world.muted;
@@ -63,6 +75,27 @@ function Wildlands() {
     function blur() {
       if (world.mode === "play") go("pause");
     }
+    world.useSite = () => {
+      interact(world);
+      if (
+        world.nearest?.kind === "Camp" &&
+        world.safe &&
+        world.saved === world.nearest &&
+        Math.hypot(
+          world.player.x - world.nearest.x,
+          world.player.z - world.nearest.z,
+        ) <= 5
+      )
+        go("camp");
+    };
+    world.toggleRide = () => {
+      world.cancelAim?.();
+      world.mounted = !world.mounted;
+      world.rideYaw = world.heading ?? 0;
+      world.message = world.mounted ? "Moonstride summoned" : "Dismounted";
+      world.until = world.time + 1.5;
+      world.sound?.chime(world.mounted ? 620 : 380);
+    };
     world.toggleBow = () => {
       world.cancelAim?.();
       world.equipped = !world.equipped;
@@ -84,7 +117,9 @@ function Wildlands() {
         <Meadow world={world} />
         {mode === "photo" && <PhotoLens world={world} />}
       </Canvas>
-      {mode === "play" ? (
+      {mode === "pack" || mode === "camp" ? (
+        <Journal world={world} go={go} />
+      ) : mode === "play" ? (
         <Hud world={world} go={go} />
       ) : (
         <Menu world={world} mode={mode} go={go} />

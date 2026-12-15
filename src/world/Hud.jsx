@@ -1,4 +1,7 @@
-import { distance, label, interact } from "./expedition";
+import { missionText, ready } from "./contracts";
+import { gather } from "./forage";
+import { capacity, slots } from "./supplies";
+import { distance, label } from "./expedition";
 import { biome } from "./habitat";
 import { useEffect, useState } from "react";
 
@@ -32,7 +35,20 @@ export default function Hud({ world, go }) {
     const timer = setInterval(() => {
       setMinute(Math.floor(world.hour * 60));
       const { target, player } = world;
-      const s = world.nearest;
+      let s = world.nearest;
+      if (s && distance(player, s) > 5) {
+        if (ready(world) || !world.mission) s = world.camp || s;
+        else if (world.mission.id === "explore") {
+          s =
+            world.sites
+              .filter(
+                (site) =>
+                  site.kind === "Ruins" && !world.mission.seen.has(site.id),
+              )
+              .sort((a, b) => distance(player, a) - distance(player, b))[0] ||
+            s;
+        }
+      }
       const d = s ? distance(player, s) : Infinity;
       const angle = s
         ? Math.atan2(s.x - player.x, player.z - s.z) + world.heading
@@ -41,6 +57,10 @@ export default function Hud({ world, go }) {
         ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8
       ];
       setGame({
+        pickup: world.pickup?.key,
+        mounted: world.mounted,
+        mission: missionText(world),
+        slots: slots(world.bag),
         hp: world.hp,
         stamina: world.stamina,
         hurt: world.time - world.hitAt < 0.4,
@@ -53,7 +73,7 @@ export default function Hud({ world, go }) {
           s &&
           (d <= 5
             ? s.kind === "Camp"
-              ? "Rest & secure score"
+              ? "Camp · Rest & contracts"
               : "Explore " + s.kind
             : arrow + " " + s.kind + " · " + Math.round(d) + " m"),
         zone: biome(player.x, player.z),
@@ -91,9 +111,13 @@ export default function Hud({ world, go }) {
             Stamina <meter min="0" max="100" value={game.stamina ?? 100} />
             {Math.ceil(game.stamina ?? 100)}
           </div>
+          <div>
+            {game.slots || 0}/{capacity(world)} slots · {world.coins} coins
+          </div>
           <strong>{game.score || 0} pts</strong> · {game.found?.length || 0}/3
           species
           <div>{game.found?.join(" · ") || "Hunt 3 different species"}</div>
+          {game.mission && <div className="contract-line">{game.mission}</div>}
         </div>
       </header>
       <div className="feedback">
@@ -102,12 +126,23 @@ export default function Hud({ world, go }) {
         ) : (
           game.danger && <div className="glass danger">Predator nearby</div>
         )}
+        {game.pickup && (
+          <button
+            className="glass marker"
+            onClick={(e) => {
+              gather(world);
+              e.currentTarget.blur();
+            }}
+          >
+            {label(k.collect)} · Gather {game.pickup}
+          </button>
+        )}
         {game.site && (
           <button
             className="glass marker"
             disabled={!game.near}
             onClick={(e) => {
-              interact(world);
+              world.useSite();
               e.currentTarget.blur();
             }}
           >
@@ -146,6 +181,20 @@ export default function Hud({ world, go }) {
             }}
           >
             {game.muted ? "Muted" : "Sound"}
+          </button>
+        </div>
+        <div className="actions">
+          <button className="glass" onClick={() => go("pack")}>
+            Pack · {label(k.pack)}
+          </button>
+          <button
+            className="glass"
+            onClick={(e) => {
+              world.toggleRide();
+              e.currentTarget.blur();
+            }}
+          >
+            {game.mounted ? "Dismount" : "Ride"} · {label(k.ride)}
           </button>
         </div>
         <button

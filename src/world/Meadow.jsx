@@ -1,3 +1,5 @@
+import Resources from "./Resources";
+import Steed from "./Steed";
 import Landmarks from "./Landmarks";
 import { useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -37,6 +39,8 @@ export default function Meadow({ world }) {
   return (
     <>
       <Hunt world={world} />
+      <Resources world={world}/>
+      <Steed world={world}/>
       <Fauna world={world} />
       <Player world={world} />
       <Atmosphere world={world} />

@@ -4,13 +4,8 @@ import { landmark } from "./expedition.js";
 import { randomStream } from "./random.js";
 export { randomStream };
 
-export function climate(x, z) {
-  return Math.sin(x * 0.023 + 0.75 * Math.sin(z * 0.021));
-}
-export function biome(x, z) {
-  const value = climate(x, z);
-  return value > 0.54 ? "Savanna" : value < -0.54 ? "Pinewood" : "Meadow";
-}
+import { biome } from "./biomes.js";
+export { biome, climate } from "./biomes.js";
 
 export const tileSize = 32;
 const cache = new Map();
@@ -33,9 +28,17 @@ export function obstacles(cx, cz) {
     const y = height(x, z);
     const zone = biome(x, z);
     const chance = random();
-    const rock = chance < 0.13;
+    const rock = chance < (zone === "Badlands" ? 0.42 : 0.13);
     const density =
-      zone === "Pinewood" ? 0.88 : zone === "Savanna" ? 0.26 : 0.45;
+      zone === "Frostwood"
+        ? 0.63
+        : zone === "Autumn Grove"
+          ? 0.72
+          : zone === "Pinewood"
+            ? 0.88
+            : zone === "Savanna"
+              ? 0.26
+              : 0.45;
     if (chance > density || y < 0.32 || Math.hypot(x, z) < 8) continue;
     const radius = rock ? 0.45 + random() * 0.85 : 0.23;
     const h = rock ? radius * 1.1 : 3 + random() * 2.7;
