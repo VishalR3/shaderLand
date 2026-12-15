@@ -25,7 +25,28 @@ function paint(geometry, color) {
   return geometry;
 }
 
-function grove(cx, cz) {
+// Distant tiles share every perimeter vertex with their full-detail neighbors.
+// Fan the boundary cells out from their center to avoid cracks at LOD seams.
+function distantIndices(){
+  const result=[], step=4, stride=tileSize+1;
+  for(let z=0;z<tileSize;z+=step) for(let x=0;x<tileSize;x+=step){
+    const a=z*stride+x,b=a+stride*step,c=b+step,d=a+step;
+    if(x&&z&&x+step<tileSize&&z+step<tileSize){
+      result.push(a,b,d,b,c,d);
+      continue;
+    }
+    const center=a+(stride+1)*step/2;
+    for(const [from,to,outer] of [[a,b,x===0],[b,c,z+step===tileSize],[c,d,x+step===tileSize],[d,a,z===0]]){
+      const count=outer?step:1;
+      const inc=(to-from)/count;
+      for(let k=0;k<count;k++)result.push(center,from+k*inc,from+(k+1)*inc);
+    }
+  }
+  return result;
+}
+const farIndices=distantIndices();
+
+function grove(cx, cz,far) {
   const random = randomStream(cx, cz);
   const trees = [], parts = [];
   for (const { x,y,z,h,radius,zone,rock } of obstacles(cx,cz)) {
@@ -63,6 +84,7 @@ function grove(cx, cz) {
 
   const ground = new PlaneGeometry(tileSize, tileSize, tileSize, tileSize)
     .rotateX(-Math.PI / 2).translate(cx, 0, cz);
+  if(far)ground.setIndex(farIndices);
   const { position, normal } = ground.attributes;
   const colors = new Float32Array(position.count * 3);
   const green = new Color("#649546"), light = new Color("#a6b749");
@@ -89,8 +111,8 @@ function grove(cx, cz) {
   return parts.length ? mergeGeometries([ground.toNonIndexed(), ...parts]) : ground;
 }
 
-const Hill = memo(function Hill({ x, z }) {
-  const geometry = useMemo(() => grove(x, z), [x, z]);
+const Hill = memo(function Hill({ x, z,far }) {
+  const geometry = useMemo(() => grove(x, z,far), [x, z,far]);
   // Fiber leaves primitive geometry disposal to its owner.
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
@@ -227,7 +249,7 @@ function grid(center, step, radius, render) {
 }
 
 export default function Land({ world }) {
-  const [center, setCenter] = useState({ x: 0, z: 0 });
+  const [center, setCenter] = useState({ x: 0, z: 0, low: false });
   const history = useMemo(() => ({
     positions: Array.from({ length: trailLength }, () => world.player.clone()),
     sampledAt: 0,
@@ -257,11 +279,11 @@ export default function Land({ world }) {
     }
     const x = Math.round(world.player.x / patchSize) * patchSize;
     const z = Math.round(world.player.z / patchSize) * patchSize;
-    if (center.x !== x || center.z !== z) setCenter({ x, z });
+    if (center.x !== x || center.z !== z ||center.low!==world.low) setCenter({ x, z,low:world.low });
   });
   return (
     <>
-      {grid(center, tileSize, 4, (x, z) => <Hill key={x + ":" + z} x={x} z={z} />)}
+      {grid(center, tileSize, 4, (x, z) => <Hill key={x + ":" + z} x={x} z={z} far={Math.hypot(x-center.x,z-center.z)>(center.low?56:80)} />)}
       {grid(center, patchSize, 2, (x, z) => (
         <Patch key={x + ":" + z} x={x} z={z} materials={materials} />
       ))}

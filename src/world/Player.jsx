@@ -1,3 +1,4 @@
+import {locate,sitesNear,sprinting} from "./expedition";
 import { nearby, separate, tileSize } from "./habitat";
 import { follow } from "./camera";
 import { useEffect, useMemo, useRef } from "react";
@@ -7,9 +8,6 @@ import { height } from "./terrain";
 
 const { clamp, damp, lerp, smoothstep } = MathUtils;
 const up = new Vector3(0, 1, 0);
-const keys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight",
-  "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
-
 function useController(world) {
   const canvas = useThree((s) => s.gl.domElement);
   const input = useMemo(() => ({
@@ -23,26 +21,32 @@ function useController(world) {
       input.x = input.z = 0;
       stick = orbit = null;
     };
+    world.release=release;
     const keydown = (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || !keys.has(e.code) ||
+      if (e.altKey || e.ctrlKey || e.metaKey || !["play","photo"].includes(world.mode) ||
+          ![...Object.values(world.keys),"ArrowUp","ArrowLeft","ArrowDown","ArrowRight","ShiftRight"].includes(e.code) ||
           e.target.closest?.("input, textarea, select, button, [contenteditable]")) return;
       e.preventDefault();
       input.held.add(e.code);
     };
     const keyup = (e) => input.held.delete(e.code);
     const down = (e) => {
+      if(!["play","photo"].includes(world.mode))return;
       const point = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      if (e.pointerType === "touch" && e.offsetX < canvas.clientWidth / 3) {
+      if (world.mode==="play" && e.pointerType === "touch" && e.offsetX < canvas.clientWidth / 3) {
         if (stick) return;
         stick = point;
       } else {
-        if (orbit || (e.pointerType === "touch" ? world.touchAim : e.button !== 2)) return;
+        if (orbit || (world.mode==="play" && world.equipped && !input.held.has(world.keys.look) && e.button!==2)) return;
         orbit = point;
       }
       canvas.setPointerCapture(e.pointerId);
     };
     const move = (e) => {
-      if (e.pointerId === stick?.id) {
+      if(input.held.has(world.keys.look)&&e.pointerType!=="touch"&&!orbit){
+        input.yaw-=e.movementX*.009;
+        input.pitch=clamp(input.pitch+e.movementY*.005,.025,1.05);
+      } else if (e.pointerId === stick?.id) {
         input.x = (e.clientX - stick.x) / 48;
         input.z = (e.clientY - stick.y) / 48;
       } else if (e.pointerId === orbit?.id) {
@@ -60,7 +64,12 @@ function useController(world) {
       if (e.pointerId === orbit?.id) orbit = null;
     };
     const wheel = (e) => {
+      if(!["play","photo"].includes(world.mode))return;
       e.preventDefault();
+      if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){
+        input.yaw-=e.deltaX*(e.deltaMode===1?.09:.005);
+        return;
+      }
       const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
       input.distance = clamp(input.distance + pixels * 0.005, 3.2, 9);
     };
@@ -82,8 +91,20 @@ function useController(world) {
   return input;
 }
 
+function Accessory(){return <>
+                  <mesh rotation={[0,Math.PI/2,-Math.PI/2]}>
+                    <torusGeometry args={[.48,.034,6,18,Math.PI]} />
+                    <meshLambertMaterial color="#512769" />
+                  </mesh>
+                  <mesh>
+                    <cylinderGeometry args={[.012,.012,.96,5]} />
+                    <meshBasicMaterial color="#6fffe2" />
+                  </mesh>
+</>}
+
 export default function Player({ world }) {
   const input = useController(world);
+  const carried=useRef(),hand=useRef();
   const root = useRef();
   const body = useRef();
   const scarf = useRef();
@@ -96,13 +117,29 @@ export default function Player({ world }) {
   }), [input]);
 
   useFrame(({ camera }, delta) => {
-    const dt = Math.min(delta, 0.1);
+    const playing=world.mode==="play",photo=world.mode==="photo";
+    const dt = playing ? Math.min(delta, 0.1):0;
+    const keys=world.keys;
+    input.yaw+=world.turn+Math.min(.1,delta)*2.7*(Number(input.held.has(keys.orbitLeft))-Number(input.held.has(keys.orbitRight)));
+    world.turn=0;
+    world.heading=input.yaw;
+    if(world.resetMotion){motion.velocity.set(0,0,0);world.resetMotion=false;}
+    hand.current.visible=world.equipped;
+    carried.current.visible=!world.equipped;
+    root.current.visible=!(photo&&world.hidePlayer);
+    const fov=photo?world.fov:58;
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+    if(!playing&&world.tile){
+      follow(camera,world.player,input,motion,Math.min(.1,delta));
+      shadow.current.visible=root.current.visible&&world.player.y>0;
+      return;
+    }
     const { player, time } = world;
     const { held, yaw } = input;
     const key = (a, b) => Number(held.has(a) || held.has(b));
-    const x = input.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft");
-    const z = input.z + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
-    const sprint = key("ShiftLeft", "ShiftRight") || Math.hypot(input.x, input.z) > 1.6;
+    const x = input.x + key(keys.right, "ArrowRight") - key(keys.left, "ArrowLeft");
+    const z = input.z + key(keys.back, "ArrowDown") - key(keys.forward, "ArrowUp");
+    const sprint = sprinting(world, (x!==0||z!==0)&&(key(keys.sprint,"ShiftRight") || Math.hypot(input.x, input.z)>1.6),dt);
     const inWater = smoothstep(-player.y, 0.15, 0.76);
     const speed = lerp(sprint ? 6.5 : 3.1, sprint ? 3.5 : 2.1, inWater) / Math.max(1, Math.hypot(x, z));
     const { velocity, normal } = motion;
@@ -112,9 +149,16 @@ export default function Player({ world }) {
     const tile = Math.round(player.x/tileSize)+":"+Math.round(player.z/tileSize);
     if (tile !== world.tile) {
       world.objects=nearby(player.x,player.z);
+      world.sites=sitesNear(player.x,player.z);
+      for(const s of world.sites){
+        if(s.kind==="Ruins"){
+          for(const dir of [-1,1])world.objects.push({...s,x:s.x+dir*1.65,radius:.59,h:3.5});
+        }else world.objects.push({...s,radius:s.kind==="Camp"?1.45:1.25,h:s.kind==="Camp"?2.6:5});
+      }
       world.tile=tile;
     }
     separate(player,.31,world.objects);
+    locate(world);
     const ground = height(player.x, player.z);
     player.y = Math.max(ground, -0.81 + 0.045 * Math.sin(time * 3));
     follow(camera, player, input, motion, dt);
@@ -122,7 +166,7 @@ export default function Player({ world }) {
     root.current.position.copy(player);
     const pace = velocity.length();
     world.speed = pace;
-    const aiming=world.draw!==null || time-world.released<.24;
+    const aiming=world.equipped&&(world.draw!==null || time-world.released<.24);
     if (aiming) root.current.rotation.y=world.aimYaw;
     else if (pace > 0.01) {
       const turn = Math.atan2(-velocity.x, -velocity.z) - root.current.rotation.y;
@@ -169,6 +213,9 @@ export default function Player({ world }) {
       </group>
       <group ref={root}>
         <group ref={body}>
+          <group ref={carried} position={[-.15,.2,.42]} rotation={[0,-Math.PI/2,.78]} scale={1.28}>
+            <Accessory/>
+          </group>
           {[-1, 1].map((side, i) => (
             <group key={side}>
               <group position={[side * 0.115, 0, 0]} ref={(node) => { legs.current[i] = node; }}>
@@ -188,15 +235,8 @@ export default function Player({ world }) {
                 </group>
               </group>
               <group position={[side * 0.24, 0.39, 0]} ref={(node) => { arms.current[i] = node; }}>
-                {i===1 && <group position={[.15,-.05,0]} rotation={[-Math.PI/2, -.38, .42]}>
-                  <mesh rotation={[0,Math.PI/2,-Math.PI/2]}>
-                    <torusGeometry args={[.48,.034,6,18,Math.PI]} />
-                    <meshLambertMaterial color="#512769" />
-                  </mesh>
-                  <mesh>
-                    <cylinderGeometry args={[.012,.012,.96,5]} />
-                    <meshBasicMaterial color="#6fffe2" />
-                  </mesh>
+                {i===1 && <group ref={hand} position={[.15,-.05,0]} rotation={[-Math.PI/2, -.38, .42]}>
+                  <Accessory/>
                 </group>}
                 <mesh position={[0, -0.18, 0]}>
                   <capsuleGeometry args={[0.09, 0.31, 3, 8]} />

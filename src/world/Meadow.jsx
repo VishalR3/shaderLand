@@ -1,4 +1,6 @@
-import { useFrame } from "@react-three/fiber";
+import Landmarks from "./Landmarks";
+import { useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { advance } from "./simulation";
 import Hunt from "./Hunt";
 import Fauna from "./Fauna";
@@ -8,7 +10,30 @@ import Atmosphere from "./Atmosphere";
 import Player from "./Player";
 
 export default function Meadow({ world }) {
-  useFrame((_, dt) => advance(world, Math.min(dt, 0.1)), -3);
+  const { camera, setDpr } = useThree();
+  const performanceSample = useRef({ elapsed: 0, frames: 0 });
+  useFrame((_, dt) => {
+    if (world.mode !== "play") return;
+    advance(world, Math.min(dt, 0.1));
+    const stats = performanceSample.current;
+    stats.elapsed += dt;
+    stats.frames++;
+    if (stats.elapsed > 3) {
+      const fps = stats.frames / stats.elapsed;
+      if (fps < 32 && !world.low) {
+        world.low = true;
+        setDpr(0.85);
+      }
+      if (fps > 55 && world.low) {
+        world.low = false;
+        setDpr(Math.min(1.5, window.devicePixelRatio));
+      }
+      stats.frames = stats.elapsed = 0;
+    }
+  }, -3);
+  useFrame(() => {
+    if (world.mode === "play") world.sound?.update(camera);
+  });
   return (
     <>
       <Hunt world={world} />
@@ -16,6 +41,7 @@ export default function Meadow({ world }) {
       <Player world={world} />
       <Atmosphere world={world} />
       <Land world={world} />
+      <Landmarks world={world} />
       <Water world={world} />
     </>
   );

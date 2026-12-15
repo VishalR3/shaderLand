@@ -120,7 +120,7 @@ export default function Atmosphere({ world }) {
     fill.current.color.copy(moonlight).lerp(noon, day);
     fill.current.intensity = .54 + 1.25 * day - .31 * storm + flash * 2;
 
-    drift.current += Math.min(delta, .1) * (.005 + wind * .034);
+    if(world.mode==="play")drift.current += Math.min(delta, .1) * (.005 + wind * .034);
     sky.current.position.copy(camera.position);
     const u = sky.current.material.uniforms;
     u.horizon.value.copy(fog.color);

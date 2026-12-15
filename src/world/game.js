@@ -117,7 +117,7 @@ export function tickShots(world, dt) {
         }
         world.message = text;
         world.until = world.time + 1.7;
-        world.chime?.(hit.hp ? 470 : 820);
+        world.sound?.chime(hit.hp ? 470 : 820);
       }
       if (hit || wall || t === 1) {
         world.shots.splice(i, 1);

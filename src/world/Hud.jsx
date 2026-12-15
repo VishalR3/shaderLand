@@ -1,3 +1,4 @@
+import { distance, label, interact } from "./expedition";
 import { biome } from "./habitat";
 import { useEffect, useState } from "react";
 
@@ -19,9 +20,9 @@ function icon(name) {
   );
 }
 
-export default function Hud({ world }) {
+export default function Hud({ world, go }) {
   const [game, setGame] = useState({});
-  const [touch, setTouch] = useState(false);
+  const k = world.keys;
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [minute, setMinute] = useState(() => Math.floor(world.hour * 60));
@@ -31,7 +32,30 @@ export default function Hud({ world }) {
     const timer = setInterval(() => {
       setMinute(Math.floor(world.hour * 60));
       const { target, player } = world;
+      const s = world.nearest;
+      const d = s ? distance(player, s) : Infinity;
+      const angle = s
+        ? Math.atan2(s.x - player.x, player.z - s.z) + world.heading
+        : 0;
+      const arrow = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
+        ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8
+      ];
       setGame({
+        hp: world.hp,
+        stamina: world.stamina,
+        hurt: world.time - world.hitAt < 0.4,
+        safe: world.safe,
+        muted: world.muted,
+        equipped: world.equipped,
+        danger: world.animals.some((a) => a?.hp && a.alert > world.time),
+        near: d <= 5,
+        site:
+          s &&
+          (d <= 5
+            ? s.kind === "Camp"
+              ? "Rest & secure score"
+              : "Explore " + s.kind
+            : arrow + " " + s.kind + " · " + Math.round(d) + " m"),
         zone: biome(player.x, player.z),
         score: world.score,
         found: [...world.found],
@@ -42,7 +66,7 @@ export default function Hud({ world }) {
     }, 80);
     function key(event) {
       if (event.key === "Escape") setOpen(false);
-      if (event.code === "KeyH" && !event.repeat) setHidden((h) => !h);
+      if (event.code === world.keys.hide && !event.repeat) setHidden((h) => !h);
     }
     window.addEventListener("keydown", key);
     return () => {
@@ -54,32 +78,76 @@ export default function Hud({ world }) {
   const pad = (value) => String(value).padStart(2, "0");
   const night = minute < 360 || minute >= 1080;
   return (
-    <aside>
+    <aside className={game.hurt ? "hurt" : ""}>
       <header>
         <small>Shaderland</small>
         {game.zone || "Meadow"}
         <div className="progress glass">
+          <div className="stat">
+            Health <meter min="0" max="100" value={game.hp ?? 100} />
+            {game.hp ?? 100}
+          </div>
+          <div className="stat energy">
+            Stamina <meter min="0" max="100" value={game.stamina ?? 100} />
+            {Math.ceil(game.stamina ?? 100)}
+          </div>
           <strong>{game.score || 0} pts</strong> · {game.found?.length || 0}/3
           species
           <div>{game.found?.join(" · ") || "Hunt 3 different species"}</div>
         </div>
       </header>
       <div className="feedback">
+        {game.safe ? (
+          <div className="glass">Camp · Safe zone</div>
+        ) : (
+          game.danger && <div className="glass danger">Predator nearby</div>
+        )}
+        {game.site && (
+          <button
+            className="glass marker"
+            disabled={!game.near}
+            onClick={(e) => {
+              interact(world);
+              e.currentTarget.blur();
+            }}
+          >
+            {game.near && label(k.interact) + " · "}
+            {game.site}
+          </button>
+        )}
         {game.message && <div className="glass">{game.message}</div>}
         {game.target && <div className="glass">{game.target}</div>}
         {game.power != null && <meter min="0" max="100" value={game.power} />}
       </div>
-      <button
-        className="glass touch"
-        aria-pressed={touch}
-        onClick={() => setTouch((world.touchAim = !touch))}
-      >
-        {touch ? "Orbit" : "Bow"}
-      </button>
       <div
         className="controls"
         onPointerUp={(e) => e.target.closest("button, input")?.blur()}
       >
+        <div className="actions">
+          <button className="glass" onClick={() => go("pause")}>
+            Menu
+          </button>
+          <button
+            className="glass"
+            onClick={(e) => {
+              world.toggleBow();
+              e.currentTarget.blur();
+            }}
+          >
+            {game.equipped ? "Stow" : "Draw"} bow · {label(k.bow)}
+          </button>
+          <button
+            className="glass"
+            aria-label="Mute spatial audio"
+            aria-pressed={game.muted}
+            onClick={(e) => {
+              world.muted = !world.muted;
+              e.currentTarget.blur();
+            }}
+          >
+            {game.muted ? "Muted" : "Sound"}
+          </button>
+        </div>
         <button
           className="glass toggle"
           aria-label="Time and weather"
@@ -128,13 +196,20 @@ export default function Hud({ world }) {
       </div>
       <footer className="glass">
         <span>
-          <b>W A S D</b> Move <b>Shift</b> Run <b>Right drag</b> Orbit{" "}
-          <b>Hold left</b> Draw · Release to fire <b>Scroll</b> Zoom <b>H</b>{" "}
-          Hide
+          <b>{[k.forward, k.left, k.back, k.right].map(label).join("")}</b> Move
+          <b>{label(k.look)} + swipe</b> Look
+          <b>
+            {label(k.orbitLeft)} / {label(k.orbitRight)}
+          </b>{" "}
+          Orbit
+          <b>{label(k.reverse)}</b> Turn 180°
+          <b>{label(k.photo)}</b> Photo
+          <b>{game.equipped ? "Hold click" : "Drag"}</b>{" "}
+          {game.equipped ? "Charge" : "Orbit"}
         </span>
         <span>
           Drag left to move ·{" "}
-          {touch ? "Hold right to aim" : "Drag right to look"}
+          {game.equipped ? "Hold right to aim" : "Drag right to look"}
         </span>
       </footer>
     </aside>

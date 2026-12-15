@@ -23,7 +23,7 @@ export default function Hunt({ world }) {
   );
   useEffect(() => {
     const canvas = gl.domElement;
-    let audio, pointer;
+    let pointer;
     function move(e) {
       if (pointer != null && pointer !== e.pointerId) return;
       const box = canvas.getBoundingClientRect();
@@ -33,33 +33,21 @@ export default function Hunt({ world }) {
       );
       aim.active = true;
     }
-    world.chime = (freq) => {
-      if (!audio) return;
-      const osc = audio.createOscillator(),
-        gain = audio.createGain();
-      const now = audio.currentTime;
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.14);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-      osc.connect(gain).connect(audio.destination);
-      osc.start();
-      osc.stop(now + 0.24);
-    };
+    world.cancelAim = cancel;
     function down(e) {
       if (
+        world.mode !== "play" ||
+        !world.equipped ||
+        world.looking ||
         e.button !== 0 ||
         pointer != null ||
-        (e.pointerType === "touch" &&
-          (e.offsetX < canvas.clientWidth / 3 || !world.touchAim))
+        (e.pointerType === "touch" && e.offsetX < canvas.clientWidth / 3)
       )
         return;
       pointer = e.pointerId;
       canvas.setPointerCapture(pointer);
       move(e);
       world.draw = world.time;
-      if (window.AudioContext) audio ??= new AudioContext();
-      audio?.resume();
     }
     function up(e) {
       if (e.pointerId !== pointer) return;
@@ -92,14 +80,13 @@ export default function Hunt({ world }) {
     return () => {
       events.forEach(([el, type, fn]) => el.removeEventListener(type, fn));
       cancel();
-      audio?.close();
-      delete world.chime;
+      delete world.cancelAim;
     };
   }, [gl, world, aim]);
 
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.1);
-    updateAnimals(world, dt);
+    const dt = world.mode === "play" ? Math.min(delta, 0.1) : 0;
+    if (dt) updateAnimals(world, dt);
     const { ray, cursor, start, end, dot } = aim;
     dot.quaternion.identity();
     let n = 0;
@@ -110,7 +97,11 @@ export default function Hunt({ world }) {
       sparks.current.setMatrixAt(n++, dot.matrix);
     }
     world.target = null;
-    if (aim.active || aim.fire || world.draw !== null) {
+    if (
+      dt &&
+      world.equipped &&
+      (aim.active || aim.fire || world.draw !== null)
+    ) {
       camera.updateMatrixWorld();
       ray.setFromCamera(cursor, camera);
       world.target = pick(world, ray.ray, end);
@@ -124,7 +115,7 @@ export default function Hunt({ world }) {
         start.z -= 0.48 * Math.cos(yaw) + 0.42 * Math.sin(yaw);
         if (aim.fire) {
           launch(world, start, end);
-          world.chime(290);
+          world.sound?.chime(290);
           aim.fire = false;
         } else {
           for (let i = 1; i <= 22; i++)

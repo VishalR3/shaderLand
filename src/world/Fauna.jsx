@@ -31,7 +31,7 @@ export default function Fauna({ world }) {
       if (!fade) continue;
       flash = a.flash > world.time;
       const stride =
-        a.moving || a.scared > world.time ? Math.sin(a.phase * 2) : 0;
+        a.alert>world.time || a.moving || a.scared > world.time ? Math.sin(a.phase * 2) : 0;
       root.position.copy(a.position);
       if (name === "Rabbit") root.position.y += Math.max(0, stride) * 0.18;
       root.rotation.set(0, a.angle, (1 - fade) * 1.55);

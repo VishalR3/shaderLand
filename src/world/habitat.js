@@ -1,12 +1,8 @@
 import { height } from "./terrain.js";
 
-export function randomStream(x, z) {
-  let state = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ 9371;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
+import { landmark } from "./expedition.js";
+import { randomStream } from "./random.js";
+export { randomStream };
 
 export function climate(x, z) {
   return Math.sin(x * 0.023 + 0.75 * Math.sin(z * 0.021));
@@ -25,6 +21,12 @@ export function obstacles(cx, cz) {
   if (cache.has(key)) return cache.get(key);
   const random = randomStream(cx, cz);
   const objects = [];
+  const sites = [];
+  for (let i = Math.floor(cx / 64); i <= Math.ceil(cx / 64); i++)
+    for (let j = Math.floor(cz / 64); j <= Math.ceil(cz / 64); j++) {
+      const site = landmark(i, j);
+      if (site) sites.push(site);
+    }
   for (let i = 0; i < 16; i++) {
     const x = cx + ((i % 4) - 1.5) * 8 + (random() - 0.5) * 5;
     const z = cz + (Math.floor(i / 4) - 1.5) * 8 + (random() - 0.5) * 5;
@@ -37,6 +39,7 @@ export function obstacles(cx, cz) {
     if (chance > density || y < 0.32 || Math.hypot(x, z) < 8) continue;
     const radius = rock ? 0.45 + random() * 0.85 : 0.23;
     const h = rock ? radius * 1.1 : 3 + random() * 2.7;
+    if (sites.some((s) => Math.hypot(s.x - x, s.z - z) < 5)) continue;
     objects.push({ x, y, z, zone, rock, radius, h });
   }
   if (cache.size >= 192) cache.delete(cache.keys().next().value);

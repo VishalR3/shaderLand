@@ -1,3 +1,4 @@
+import { predator } from "./expedition.js";
 import { Vector3 } from "three";
 import { height } from "./terrain.js";
 import { biome, separate } from "./habitat.js";
@@ -83,16 +84,20 @@ export function updateAnimals(world, dt) {
     const p = a.position;
     const dx = p.x - player.x,
       dz = p.z - player.z;
+    const chase = predator(world, a, dt);
     const shy = a.kind.name === "Rabbit" || a.kind.name === "Deer";
-    if (dx * dx + dz * dz < (shy ? 4.5 : 2.4) ** 2) a.scared = time + 1.6;
+    if (chase === null && dx * dx + dz * dz < (shy ? 4.5 : 2.4) ** 2)
+      a.scared = time + 1.6;
     const fleeing = a.scared > time;
-    if (fleeing) a.angle = Math.atan2(dx, dz);
+    if (chase !== null) a.scared = 0;
+    else if (fleeing) a.angle = Math.atan2(dx, dz);
     else if (time > a.turn) {
       a.angle += Math.random() * 4 - 2;
       a.moving = !a.moving;
       a.turn = time + 1 + Math.random() * 4;
     }
-    const speed = fleeing ? 3.4 : a.fish ? 0.85 : a.moving ? 0.72 : 0;
+    const speed =
+      chase ?? (fleeing ? 3.4 : a.fish ? 0.85 : a.moving ? 0.72 : 0);
     a.phase += dt * (speed * 3 + 0.35);
     const x = p.x,
       z = p.z;
