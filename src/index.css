@@ -32,3 +32,14 @@ footer span + span { display: none; }
 }
 
 footer b + b { margin-left: 14px; }
+canvas { cursor: crosshair; }
+.progress.glass { margin-top: 10px; font: 13px/1.6 system-ui; padding: 9px 14px; border-radius: 15px; }
+.progress strong { color: #ffe49c; }
+.progress div { font-size: 11px; }
+.feedback { position: absolute; bottom: 15%; left: 50%; transform: translateX(-50%); text-align:center; }
+.feedback div { padding: 6px 14px; margin: 4px; white-space: nowrap; }
+.feedback meter { width: 150px; height: 20px; }
+.touch { display:none; pointer-events: auto; position:absolute; bottom:16%; right:4%; padding:14px; }
+.touch[aria-pressed=true] { color:#ffe49c; }
+@media (pointer: coarse) { .touch { display:block; } }
+@media (max-width: 780px) and (pointer:fine) { footer { white-space:normal; width:80%; text-align:center; } }

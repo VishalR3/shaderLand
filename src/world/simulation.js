@@ -1,7 +1,9 @@
+import { newHunt } from "./game.js";
 import { Vector3, MathUtils } from "three";
 
 export function createWorld() {
   return {
+    ...newHunt(),
     player: new Vector3(), sun: new Vector3(), time: 0, speed: 0,
     hour: 17, running: true, weather: "Clear", day: 1,
     wind: 0.22, rain: 0, storm: 0,

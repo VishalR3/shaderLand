@@ -1,3 +1,4 @@
+import { nearby, separate, tileSize } from "./habitat";
 import { follow } from "./camera";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -9,7 +10,7 @@ const up = new Vector3(0, 1, 0);
 const keys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight",
   "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
 
-function useController() {
+function useController(world) {
   const canvas = useThree((s) => s.gl.domElement);
   const input = useMemo(() => ({
     held: new Set(), x: 0, z: 0, yaw: 0, pitch: 0.18, distance: 5.3,
@@ -35,7 +36,7 @@ function useController() {
         if (stick) return;
         stick = point;
       } else {
-        if (orbit || e.button !== 0) return;
+        if (orbit || (e.pointerType === "touch" ? world.touchAim : e.button !== 2)) return;
         orbit = point;
       }
       canvas.setPointerCapture(e.pointerId);
@@ -66,6 +67,7 @@ function useController() {
     const previousTouchAction = canvas.style.touchAction;
     canvas.style.touchAction = "none";
     const events = [
+      [canvas, "contextmenu", e => e.preventDefault()],
       [window, "keydown", keydown], [window, "keyup", keyup], [window, "blur", release],
       [canvas, "pointerdown", down], [canvas, "pointermove", move],
       [canvas, "lostpointercapture", end], [canvas, "wheel", wheel, { passive: false }],
@@ -76,12 +78,12 @@ function useController() {
       canvas.style.touchAction = previousTouchAction;
       release();
     };
-  }, [canvas, input]);
+  }, [canvas, input, world]);
   return input;
 }
 
 export default function Player({ world }) {
-  const input = useController();
+  const input = useController(world);
   const root = useRef();
   const body = useRef();
   const scarf = useRef();
@@ -107,6 +109,12 @@ export default function Player({ world }) {
     velocity.x = damp(velocity.x, (x * Math.cos(yaw) + z * Math.sin(yaw)) * speed, 15, dt);
     velocity.z = damp(velocity.z, (z * Math.cos(yaw) - x * Math.sin(yaw)) * speed, 15, dt);
     player.addScaledVector(velocity, dt);
+    const tile = Math.round(player.x/tileSize)+":"+Math.round(player.z/tileSize);
+    if (tile !== world.tile) {
+      world.objects=nearby(player.x,player.z);
+      world.tile=tile;
+    }
+    separate(player,.31,world.objects);
     const ground = height(player.x, player.z);
     player.y = Math.max(ground, -0.81 + 0.045 * Math.sin(time * 3));
     follow(camera, player, input, motion, dt);
@@ -114,7 +122,9 @@ export default function Player({ world }) {
     root.current.position.copy(player);
     const pace = velocity.length();
     world.speed = pace;
-    if (pace > 0.01) {
+    const aiming=world.draw!==null || time-world.released<.24;
+    if (aiming) root.current.rotation.y=world.aimYaw;
+    else if (pace > 0.01) {
       const turn = Math.atan2(-velocity.x, -velocity.z) - root.current.rotation.y;
       root.current.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-16 * dt));
     }
@@ -132,8 +142,13 @@ export default function Player({ world }) {
       const swing = step * sign;
       legs.current[i].rotation.x = swing * (0.5 + pace * 0.04) + swim * 0.2;
       knees.current[i].rotation.x = -Math.max(0, -sign * Math.cos(motion.phase)) * amount * 0.8;
+      arms.current[i].rotation.y=0;
       arms.current[i].rotation.x = -swing * 0.78 + 0.12;
       arms.current[i].rotation.z = sign * (0.14 + swim * (1 + Math.sin(time * 4) * 0.48));
+    }
+    if (aiming) {
+      arms.current[1].rotation.set(1.57,-.38,0);
+      arms.current[0].rotation.set(1.42,-.7,.1);
     }
     shadow.current.visible = ground > 0;
     if (shadow.current.visible) {
@@ -173,6 +188,16 @@ export default function Player({ world }) {
                 </group>
               </group>
               <group position={[side * 0.24, 0.39, 0]} ref={(node) => { arms.current[i] = node; }}>
+                {i===1 && <group position={[.15,-.05,0]} rotation={[-Math.PI/2, -.38, .42]}>
+                  <mesh rotation={[0,Math.PI/2,-Math.PI/2]}>
+                    <torusGeometry args={[.48,.034,6,18,Math.PI]} />
+                    <meshLambertMaterial color="#512769" />
+                  </mesh>
+                  <mesh>
+                    <cylinderGeometry args={[.012,.012,.96,5]} />
+                    <meshBasicMaterial color="#6fffe2" />
+                  </mesh>
+                </group>}
                 <mesh position={[0, -0.18, 0]}>
                   <capsuleGeometry args={[0.09, 0.31, 3, 8]} />
                   <meshLambertMaterial color="#ed8a21" />

@@ -1,20 +1,13 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
-  BufferAttribute, Color, CylinderGeometry, DodecahedronGeometry,
+  BufferAttribute, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry,
   DoubleSide, MathUtils, PlaneGeometry, ShaderMaterial, Sphere, UniformsLib, UniformsUtils, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { height } from "./terrain";
 
-// Each tile has a private random stream, independent of load order and remounts.
-function randomStream(x, z) {
-  let state = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ 9371;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
+import { climate, obstacles, randomStream, tileSize } from "./habitat";
 
 function meadow(x, z) {
   return 0.5 + 0.25 * Math.sin(0.55 * x + z * 0.23) +
@@ -23,7 +16,7 @@ function meadow(x, z) {
 
 const leaves = new DodecahedronGeometry(1);
 const wood = new CylinderGeometry(0.08, 0.24, 1, 7).toNonIndexed();
-const tileSize = 32;
+const pine = new ConeGeometry(1, 1, 7).toNonIndexed();
 
 function paint(geometry, color) {
   const colors = new Float32Array(geometry.attributes.position.count * 3);
@@ -35,16 +28,26 @@ function paint(geometry, color) {
 function grove(cx, cz) {
   const random = randomStream(cx, cz);
   const trees = [], parts = [];
-  // Jittered cells keep neighboring crowns apart, even across tile edges.
-  for (let i = 0; i < 9; i++) {
-    const x = cx + ((i % 3) - 1) * 10 + (random() - 0.5) * 5;
-    const z = cz + (Math.floor(i / 3) - 1) * 10 + (random() - 0.5) * 5;
-    const y = height(x, z);
-    if (y < 0.4 || random() < 0.44 || Math.hypot(x, z) < 6) continue;
-    const h = 3 + random() * 2.7;
+  for (const { x,y,z,h,radius,zone,rock } of obstacles(cx,cz)) {
+    if (rock) {
+      parts.push(paint(leaves.clone().scale(radius, h, radius).translate(x,y,z), new Color("#817b72")));
+      continue;
+    }
     trees.push({ x, z });
     parts.push(paint(wood.clone().scale(1, h + 0.3, 1)
       .translate(x, y + h / 2 - 0.15, z), new Color("#734637")));
+    if (zone === "Pinewood") {
+      for (let i = 0; i < 3; i++) {
+        const r = h * (.39 - i * .066);
+        parts.push(paint(pine.clone().scale(r,h*.86,r).translate(x,y+h*(.77+i*.27),z),
+          new Color(["#174639","#246148","#377455"][i])));
+      }
+      continue;
+    }
+    if (zone === "Savanna") {
+      parts.push(paint(leaves.clone().scale(h*.85,h*.23,h*.72).translate(x,y+h,z),new Color("#95933b")));
+      continue;
+    }
     const hue = 0.21 + random() * 0.07;
     for (let j = 0; j < 5; j++) {
       const angle = j * 2.4;
@@ -63,6 +66,7 @@ function grove(cx, cz) {
   const { position, normal } = ground.attributes;
   const colors = new Float32Array(position.count * 3);
   const green = new Color("#649546"), light = new Color("#a6b749");
+  const straw = new Color("#d7a350"), moss = new Color("#306149");
   const sand = new Color("#e2be86"), color = new Color();
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), z = position.getZ(i);
@@ -71,7 +75,9 @@ function grove(cx, cz) {
     // Central differences on global coordinates make adjacent normals agree.
     normal.setXYZ(i, height(x - 0.5, z) - height(x + 0.5, z), 1,
       height(x, z - 0.5) - height(x, z + 0.5));
+    const c = climate(x,z);
     color.copy(green).lerp(light, meadow(x, z))
+      .lerp(c > 0 ? straw : moss, MathUtils.smoothstep(Math.abs(c), .34, .76))
       .lerp(sand, 1 - MathUtils.smoothstep(y, 0.06, 0.42));
     for (const tree of trees) {
       const d2 = (tree.x - x) ** 2 + (tree.z - z) ** 2;
@@ -140,6 +146,9 @@ const vertexShader = /* glsl */ `
                          + .25 * sin(.78 * root.z - .42 * root.x);
     vec3 tip = mix(vec3(.17,.52,.092), vec3(.74,.81,.13), .65 * patchTone + .35 * root.w);
     tint = mix(vec3(.043,.135,.027), tip, position.y);
+    float climate = sin(root.x * .023 + .75 * sin(root.z * .021));
+    tint *= mix(vec3(1.), climate > 0. ? vec3(1.65,.76,.46) : vec3(.35,.62,.84),
+                smoothstep(.34,.76,abs(climate)));
     #ifdef FLOWERS
       if (position.y > 1.0) tint = root.w > .78 ? vec3(.79,.36,1.)
         : (root.w < .39 ? vec3(1.,.56,.02) : vec3(1.,.975,.87));
