@@ -13,7 +13,15 @@ const actions = {
   look: "Hold for free look",
   bow: "Draw / stow bow",
   interact: "Camp / explore",
-  ride: "Summon / dismiss horse",
+  ride: "Ride / dismount",
+  atlas: "Open atlas",
+  jump: "Jump / glide / climb",
+  grapple: "Grapple",
+  cycle: "Switch mount",
+  befriend: "Befriend animal",
+  spell1: "Ability 1",
+  spell2: "Ability 2",
+  spell3: "Ability 3",
   pack: "Backpack",
   collect: "Gather supplies",
   photo: "Photo mode",
@@ -64,7 +72,7 @@ function Keybindings({ world, back }) {
         {error ||
           (selected
             ? "Press a key or Esc to cancel."
-            : "Select an action to change it. Assigned keys swap for this session.")}
+            : "Select an action to change it. Assigned keys swap automatically.")}
       </p>
       <div className="bindings">
         {Object.entries(actions).map(([id, name]) => (
@@ -164,11 +172,16 @@ export default function Menu({ world, mode, go }) {
           <p>
             {world.begun
               ? "Your expedition is on hold."
-              : "Ride across six habitats, take camp contracts and outpace the pack."}
+              : "Befriend wild creatures, build a settlement and follow the giants. Open the atlas to begin."}
           </p>
           <nav>
             <button className="primary" onClick={() => go("play")}>
-              {world.begun ? "Resume" : "Start expedition"} <span>→</span>
+              {world.begun
+                ? "Resume"
+                : world.resuming
+                  ? "Continue expedition"
+                  : "Start expedition"}{" "}
+              <span>→</span>
             </button>
             <button onClick={() => go("keys")}>
               Keybindings <span>↗</span>

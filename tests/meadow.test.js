@@ -51,3 +51,10 @@ test("camera sight line and near plane clear hills and maximum waves", () => {
     }
   }
 });
+
+test("the camera stops before a newly built cabin behind the player",()=>{
+ const camera=new PerspectiveCamera(58,1.6,.05,450);
+ const player=new Vector3(10,height(10,-1),-1);
+ follow(camera,player,{distance:5.3,pitch:.18,yaw:0,structures:[{x:10,y:player.y,z:3,radius:1.45,h:3.8}]},{distance:5.3,lift:0},.016);
+ assert.ok(camera.position.z<1);
+});

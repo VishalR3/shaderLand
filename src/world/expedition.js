@@ -11,7 +11,15 @@ export const bindings = {
   orbitLeft: "KeyQ",
   orbitRight: "KeyE",
   reverse: "KeyX",
-  look: "Space",
+  look: "KeyL",
+  jump: "Space",
+  grapple: "KeyT",
+  cycle: "KeyZ",
+  befriend: "KeyC",
+  atlas: "KeyN",
+  spell1: "Digit1",
+  spell2: "Digit2",
+  spell3: "Digit3",
   bow: "KeyB",
   interact: "KeyF",
   pack: "KeyI",
@@ -105,7 +113,11 @@ export function locate(w) {
     )
       w.camp = site;
   }
-  w.safe = !!w.camp && distance(w.player, w.camp) < 7;
+  w.safe =
+    !!w.camp &&
+    (distance(w.player, w.camp) < 7 ||
+      (distance(w.player, w.camp) < 20 &&
+        !!w.towns?.[w.camp.id]?.plots.some((p) => p.kind === "Sanctuary")));
 }
 
 export function interact(w) {
@@ -122,6 +134,8 @@ export function interact(w) {
   } else if (!w.visited.has(site.id)) {
     w.visited.add(site.id);
     w.score += 75;
+    if (site.kind === "Lookout")
+      for (const place of w.sites) w.charted[place.id] = { ...place };
     if (site.kind === "Ruins")
       w.drops.push({
         x: w.player.x,
@@ -149,6 +163,14 @@ export function sprinting(w, requested, dt) {
 }
 
 export function respawn(w) {
+  if (w.perks.phoenix > 0) {
+    w.perks.phoenix--;
+    w.hp = 100;
+    w.immunity = w.time + 8;
+    w.message = "Phoenix feather · Revived";
+    w.until = w.time + 3;
+    return;
+  }
   const site = w.saved ?? landmark(0, 0);
   const x = site.x,
     z = site.z + 3;
@@ -178,7 +200,11 @@ export function predator(w, a, dt) {
   if (!wolf && a.kind.name !== "Bear") return null;
   const p = a.position;
   const d = distance(p, w.player);
-  const protectedArea = w.safe || w.player.y < -0.45 || w.time < w.immunity;
+  const protectedArea =
+    w.safe ||
+    w.player.y < w.waterLevel - 0.45 ||
+    w.player.y > p.y + 2.5 ||
+    w.time < w.immunity;
   if (protectedArea || d > 23) {
     a.alert = 0;
     if (d < 8) a.scared = w.time + 1;
@@ -205,7 +231,9 @@ export function predator(w, a, dt) {
       0,
       w.hp -
         Math.round(
-          (wolf ? 14 : 26) * (w.gear.includes("Trail coat") ? 0.7 : 1),
+          (wolf ? 14 : 26) *
+            (w.event?.id === "blood" ? 1.45 : 1) *
+            (w.gear.includes("Trail coat") ? 0.7 : 1),
         ),
     );
     w.hitAt = w.time;

@@ -1,4 +1,4 @@
-import {photoTaken} from "./contracts";
+import { photoTaken } from "./contracts";
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -9,7 +9,27 @@ import {
 } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
-function savePhoto(canvas) {
+function savePhoto(canvas, world) {
+  const print = document.createElement("canvas");
+  print.width = 320;
+  print.height = 180;
+  const scale = Math.max(
+    print.width / canvas.width,
+    print.height / canvas.height,
+  );
+  print
+    .getContext("2d")
+    .drawImage(
+      canvas,
+      (320 - canvas.width * scale) / 2,
+      (180 - canvas.height * scale) / 2,
+      canvas.width * scale,
+      canvas.height * scale,
+    );
+  world.photos = [
+    ...world.photos.slice(-5),
+    print.toDataURL("image/jpeg", 0.75),
+  ];
   canvas.toBlob((blob) => {
     if (!blob) return;
     const link = document.createElement("a");
@@ -86,8 +106,8 @@ export default function PhotoLens({ world }) {
     } else gl.render(scene, camera);
     if (world.savePhoto) {
       world.savePhoto = false;
-      photoTaken(world,camera);
-      savePhoto(gl.domElement);
+      photoTaken(world, camera);
+      savePhoto(gl.domElement, world);
     }
   }, 1);
   return null;

@@ -120,7 +120,7 @@ const Hill = memo(function Hill({ x, z,far }) {
   // Fiber leaves primitive geometry disposal to its owner.
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh>
+    <mesh castShadow={!far} receiveShadow>
       <primitive object={geometry} attach="geometry" />
       <meshLambertMaterial vertexColors />
     </mesh>

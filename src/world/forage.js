@@ -49,7 +49,13 @@ export function refresh(w) {
   w.pickup = null;
   let nearest = 2.55;
   for (const node of [...w.drops, ...w.nodes]) {
-    if (w.harvested.has(node.id)) continue;
+    if (
+      w.harvested.has(node.id) ||
+      Math.abs(
+        w.player.y - (node.y ?? Math.max(w.waterLevel, height(node.x, node.z))),
+      ) > 3
+    )
+      continue;
     const dist = Math.hypot(node.x - x, node.z - z);
     if (dist < nearest) {
       nearest = dist;
@@ -65,10 +71,18 @@ export function gather(w) {
     w.message = "Pack full · Store supplies at camp";
     return;
   }
-  if (node.id) w.harvested.set(node.id, w.time + 180);
+  const extra =
+    w.perks?.bag &&
+    Math.random() < Math.min(0.8, 0.18 * w.perks.bag) &&
+    add(w, node.key);
+  if (node.id)
+    w.harvested.set(
+      node.id,
+      w.time + (w.rain > 0.5 || w.event?.id === "bloom" ? 55 : 180),
+    );
   else w.drops.splice(w.drops.indexOf(node), 1);
   if (node.key === "Herb") record(w, "gather");
-  w.message = "+1 " + node.key;
+  w.message = (extra ? "+2 " : "+1 ") + node.key;
   w.pickup = null;
   w.sound?.chime(620);
 }

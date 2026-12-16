@@ -25,7 +25,8 @@ export default function Journal({ world: w, go }) {
     : ["Pack", "Contracts", "Collection"];
   function action(fn, success = "", fail = "Pack full") {
     const result = fn();
-    if (camp) saveCamp(w);
+    if (w.persist) w.persist();
+    else if (camp) saveCamp(w);
     setNote(result === false ? fail : success);
     redraw();
   }
@@ -47,6 +48,9 @@ export default function Journal({ world: w, go }) {
           </b>
         </div>
         <div className="tabs">
+          <button onClick={() => go(camp ? "town" : "atlas")}>
+            {camp ? "Settlement ↗" : "Atlas ↗"}
+          </button>
           {tabs.map((name) => (
             <button
               key={name}

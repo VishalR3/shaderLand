@@ -2,6 +2,8 @@ import { zones } from "./biomes.js";
 
 export const relics = zones.map((zone) => zone + " gem");
 export const prices = {
+  Stardust: 25,
+  Moonpetal: 18,
   Food: 3,
   Herb: 4,
   Wood: 2,
@@ -82,7 +84,9 @@ export function loadCamp(w, store) {
 export function slots(bag) {
   return Object.values(bag).reduce((sum, n) => sum + Math.ceil(n / 5), 0);
 }
-export const capacity = (w) => (w.gear.includes("Saddlebags") ? 18 : 12);
+export const capacity = (w) =>
+  (w.gear.includes("Saddlebags") ? 18 : 12) +
+  (w.companion === "elephant" ? 8 : 0);
 function change(bag, key, amount) {
   const n = (bag[key] || 0) + amount;
   if (n > 0) bag[key] = n;

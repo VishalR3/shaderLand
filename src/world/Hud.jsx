@@ -1,4 +1,6 @@
 import { missionText, ready } from "./contracts";
+import { abilities, cast, cycleMount, grapple, jump } from "./traversal";
+import { befriend, befriendTarget } from "./ecosystem";
 import { gather } from "./forage";
 import { capacity, slots } from "./supplies";
 import { distance, label } from "./expedition";
@@ -6,6 +8,8 @@ import { biome } from "./habitat";
 import { useEffect, useState } from "react";
 
 const paths = {
+  Fog: "M3 7h18M5 12h14M3 17h17",
+  Snow: "M12 2v20M3 7l18 10M3 17L21 7",
   Clear:
     "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4",
   Moon: "M20 15a9 9 0 1 1-11-11 9 9 0 0 0 11 11Z",
@@ -34,6 +38,7 @@ export default function Hud({ world, go }) {
   useEffect(() => {
     const timer = setInterval(() => {
       setMinute(Math.floor(world.hour * 60));
+      setWeather(world.weather);
       const { target, player } = world;
       let s = world.nearest;
       if (s && distance(player, s) > 5) {
@@ -56,7 +61,31 @@ export default function Hud({ world, go }) {
       const arrow = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
         ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8
       ];
+      const pin = world.pins || world.giants[0];
+      const bearing = pin
+        ? Math.atan2(pin.x - player.x, player.z - pin.z) + world.heading
+        : world.heading;
+      const degrees =
+        ((Math.round((-world.heading * 180) / Math.PI) % 360) + 360) % 360;
       setGame({
+        direction: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][
+          Math.round(degrees / 45) % 8
+        ],
+        degrees,
+        bearing,
+        pin:
+          pin &&
+          (pin.kind || pin.name) +
+            " · " +
+            Math.round(distance(pin, player)) +
+            " m",
+        event:
+          world.event &&
+          world.event.name + " · " + Math.ceil(world.event.remaining) + "s",
+        friend: befriendTarget(world)?.kind.name,
+        puzzle:
+          world.puzzle &&
+          world.puzzle.until.filter((t) => t > world.time).length,
         pickup: world.pickup?.key,
         mounted: world.mounted,
         mission: missionText(world),
@@ -74,7 +103,9 @@ export default function Hud({ world, go }) {
           (d <= 5
             ? s.kind === "Camp"
               ? "Camp · Rest & contracts"
-              : "Explore " + s.kind
+              : world.decoded.has(s.id)
+                ? "Enter archive"
+                : "Explore " + s.kind
             : arrow + " " + s.kind + " · " + Math.round(d) + " m"),
         zone: biome(player.x, player.z),
         score: world.score,
@@ -98,14 +129,17 @@ export default function Hud({ world, go }) {
   const pad = (value) => String(value).padStart(2, "0");
   const night = minute < 360 || minute >= 1080;
   return (
-    <aside className={game.hurt ? "hurt" : ""}>
+    <aside
+      onClick={(e) => e.target.closest("button")?.blur()}
+      className={game.hurt ? "hurt" : ""}
+    >
       <header>
         <small>Shaderland</small>
         {game.zone || "Meadow"}
         <div className="progress glass">
           <div className="stat">
-            Health <meter min="0" max="100" value={game.hp ?? 100} />
-            {game.hp ?? 100}
+            Health <meter min="0" max="100" value={Math.ceil(game.hp ?? 100)} />
+            {Math.ceil(game.hp ?? 100)}
           </div>
           <div className="stat energy">
             Stamina <meter min="0" max="100" value={game.stamina ?? 100} />
@@ -120,9 +154,59 @@ export default function Hud({ world, go }) {
           {game.mission && <div className="contract-line">{game.mission}</div>}
         </div>
       </header>
+      <button className="glass compass" onClick={() => go("atlas")}>
+        <b style={{ transform: "rotate(" + game.bearing + "rad)" }}>↑</b>{" "}
+        {game.direction} {game.degrees}° {game.pin}
+        {game.event && <strong>{game.event}</strong>}
+      </button>
+      <div className="hotbar">
+        {world.slots.map((id, i) => {
+          const spell = abilities.find((a) => a.id === id);
+          const remaining = Math.ceil(world.cooldowns[id] - world.time);
+          return (
+            <button
+              key={id}
+              title={spell.description}
+              className="glass"
+              aria-pressed={world.effects[id]}
+              onClick={(e) => {
+                cast(world, i);
+                e.currentTarget.blur();
+              }}
+            >
+              <kbd>{label(k["spell" + (i + 1)])}</kbd> {spell.name}{" "}
+              {remaining > 0 ? remaining + "s" : ""}
+            </button>
+          );
+        })}
+      </div>
+      <div className="hotbar travel">
+        <button className="glass" onClick={() => jump(world)}>
+          {label(k.jump)} · Jump
+        </button>
+        <button className="glass" onClick={() => grapple(world)}>
+          {label(k.grapple)} · Grapple
+        </button>
+        <button className="glass" onClick={() => cycleMount(world)}>
+          {label(k.cycle)} · Switch {world.mount}
+        </button>
+      </div>
       <div className="feedback">
+        {game.puzzle != null && (
+          <div className="glass">
+            Light both pads · {game.puzzle}/2 · Try Echo
+          </div>
+        )}
+        {game.friend && (
+          <button className="glass marker" onClick={() => befriend(world)}>
+            {label(k.befriend)} · Befriend {game.friend}
+          </button>
+        )}
+        {(world.runError || world.saveError) && (
+          <div className="glass danger">Local save unavailable</div>
+        )}
         {game.safe ? (
-          <div className="glass">Camp · Safe zone</div>
+          <div className="glass">Safe zone</div>
         ) : (
           game.danger && <div className="glass danger">Predator nearby</div>
         )}
@@ -184,6 +268,9 @@ export default function Hud({ world, go }) {
           </button>
         </div>
         <div className="actions">
+          <button className="glass" onClick={() => go("atlas")}>
+            Atlas · {label(k.atlas)}
+          </button>
           <button className="glass" onClick={() => go("pack")}>
             Pack · {label(k.pack)}
           </button>
@@ -229,7 +316,7 @@ export default function Hud({ world, go }) {
             />
             <div>Weather</div>
             <div className="row modes">
-              {["Clear", "Rain", "Storm"].map((mode) => (
+              {["Clear", "Rain", "Storm", "Fog", "Snow"].map((mode) => (
                 <button
                   key={mode}
                   aria-pressed={weather === mode}

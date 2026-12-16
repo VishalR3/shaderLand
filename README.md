@@ -6,7 +6,7 @@ Use Node 22.12+ and a WebGL 2 browser. Run `npm ci` and `npm run dev`, then open
 
 ## Expedition controls
 
-Start or pause with the menu. Escape pauses and resumes the game. Open **Keybindings** to change keyboard actions. Assigning a key already in use swaps the two bindings. The camp chest, coins, upgrades, collection and contract history stay in this browser using local storage. Reloading resets carried items, active contracts, position, score and bindings.
+Start or pause with the menu. Escape pauses and resumes the game. Open **Keybindings** to change keyboard actions. Assigning a key already in use swaps the two bindings. The game saves locally every ten seconds and on menu transitions. It keeps your settlements, companions, progression, equipment, pack, active contract, settings and location. Reloading grounds the player and resets temporary events, active spells and wild populations. Existing camp saves carry forward.
 
 | Default | Action |
 | --- | --- |
@@ -14,12 +14,18 @@ Start or pause with the menu. Escape pauses and resumes the game. Open **Keybind
 | Shift | Sprint until stamina runs out |
 | B | Draw the bow or stow it on the backpack |
 | Left drag | Orbit while stowed |
-| Space + pointer movement | Look around without clicking, even with the bow drawn |
+| L + pointer movement | Look around without clicking, even with the bow drawn |
 | Q / E, horizontal scroll, or right drag | Orbit either way |
 | X | Turn the camera 180 degrees |
 | Vertical scroll | Zoom |
 | F | Rest and open the camp board, or inspect a landmark |
-| R | Summon or dismiss Moonstride |
+| R | Summon or dismiss the selected mount |
+| Z | Cycle horse, bird and surfboard |
+| Space | Jump, jump again, then step on a cloud. Hold to glide or ascend on the bird |
+| T | Grapple toward a nearby anchor or release the tether |
+| 1 / 2 / 3 | Cast equipped abilities |
+| N | Open the field atlas |
+| C | Befriend a nearby animal using one Food |
 | G | Gather the nearest highlighted pickup |
 | I | Open or close the pack and field journal |
 | P | Enter or exit Photo Mode |
@@ -28,6 +34,18 @@ Start or pause with the menu. Escape pauses and resumes the game. Open **Keybind
 On touchscreens drag in the left third to move. Pull farther to run. Drag elsewhere to orbit with the bow stowed. Use the HUD buttons to toggle equipment or interact with a nearby location.
 
 Use the clock to adjust time, pause the 12-minute day or change the weather. Storms include lightning flashes. Spatial audio starts on entering the world. Adjust volume from the menu.
+
+## First expedition
+
+Open **N → Map** and select a camp. The compass follows your pin until you reach it. New expeditions start with six Wood and two Food. At camp, use **F → Settlement** to plant a garden and build a cabin. Rain, a resident grower and the Bloom Festival speed up crops. A cabin displays your latest photograph. The archive keeps six thumbnails.
+
+Hire an artisan to turn chest wood into Stardust at the workshop. Two markets with resident traders earn coins automatically. Connect camps with portals, survey sites from towers, protect animals with sanctuaries, stock food at stables or lay a bridge toward water. Building placement is automatic.
+
+**Magic** lets you swap any of ten abilities into three slots. Sprint beside a wall while airborne to run along it. Try Wild growth and a grapple to reach a moving platform, or Nature call to approach a companion. **Friends** lets you switch bonded companions. Dogs retrieve drops, wolves deter predators, owls mark animals, foxes gather herbs, elephants increase capacity, spirit cats heal and golems collect supplies.
+
+**Events** lists ten encounters that rotate automatically. Call one to replace the current encounter immediately. Clear your waypoint to track the giant. Approach all seven giants for charms, or spend three Stardust per stack in **Charms**. Try a bird during Floating Island, Frostwalk during Rising Tide or Spirit vision in fog.
+
+At a ruin, touch both rune pads within 2.6 seconds. Echo can hold a pad, and an Aurora powers both. Press **F** under the arch, walk through the chamber to its engine, press **F** again and rotate the conduits to light all nine chambers. Each new engine awards supplies, points and a charm. Read the five recovered passages in **Archive** and choose a travel coat there.
 
 ## Camps and landmarks
 
@@ -60,7 +78,7 @@ Camps offer three jobs at a time. Take one, follow it in the journal and claim p
 
 - With the bow drawn, move the pointer over wildlife to see its name and HP. Hold the left mouse button to preview the energy bow arc. Release to fire, or press Escape to cancel. Energy arrows are unlimited.
 - A quick shot deals one point and an 80% charge or higher deals two. The preview is fixed at release. Moving animals may escape, and rocks, tree trunks and terrain block shots.
-- Each kill scores 25 points per starting HP. Hunt three different species to earn another 150 points. A new round begins immediately. Scores last until reload.
+- Each kill scores 25 points per starting HP. Hunt three different species to earn another 150 points. A new round begins immediately.
 - Rabbits, dogs, deer, wolves, boars, bears, zebras and elephants spawn by habitat weight in `src/world/wildlife.js`. Fish spawn in water. Birds and butterflies are scenery.
 - Wolves alert nearby pack members and bears chase approaching players. Other animals wander and flee. Defeated animals fade and a replacement can appear elsewhere after eight seconds.
 

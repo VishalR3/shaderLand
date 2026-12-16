@@ -1,3 +1,7 @@
+import Events from "./Events.jsx";
+import Village from "./Village";
+import { updates } from "./frontier";
+import { updateEvents } from "./events";
 import Resources from "./Resources";
 import Steed from "./Steed";
 import Landmarks from "./Landmarks";
@@ -16,7 +20,10 @@ export default function Meadow({ world }) {
   const performanceSample = useRef({ elapsed: 0, frames: 0 });
   useFrame((_, dt) => {
     if (world.mode !== "play") return;
-    advance(world, Math.min(dt, 0.1));
+    const step = Math.min(dt, 0.1);
+    advance(world, step);
+    updateEvents(world, step);
+    updates(world, step);
     const stats = performanceSample.current;
     stats.elapsed += dt;
     stats.frames++;
@@ -39,8 +46,10 @@ export default function Meadow({ world }) {
   return (
     <>
       <Hunt world={world} />
-      <Resources world={world}/>
-      <Steed world={world}/>
+      <Events world={world} />
+      <Village world={world} />
+      <Resources world={world} />
+      <Steed world={world} />
       <Fauna world={world} />
       <Player world={world} />
       <Atmosphere world={world} />

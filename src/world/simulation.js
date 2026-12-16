@@ -1,10 +1,18 @@
+import { traversal } from "./traversal.js";
+import { ecosystem } from "./ecosystem.js";
+import { events } from "./events.js";
+import { frontier, grant, give, toast } from "./frontier.js";
 import { supplies } from "./supplies.js";
 import { expedition } from "./expedition.js";
 import { newHunt } from "./game.js";
 import { Vector3, MathUtils } from "three";
 
 export function createWorld() {
-  return {
+  const world = {
+    ...traversal(),
+    ...ecosystem(),
+    ...events(),
+    ...frontier(),
     ...newHunt(),
     ...supplies(),
     ...expedition(),
@@ -20,6 +28,22 @@ export function createWorld() {
     rain: 0,
     storm: 0,
   };
+  world.defaultKeys = { ...world.keys };
+  world.onLegend = (g) => {
+    const first = !world.legends.has(g.name);
+    world.legends.add(g.name);
+    world.score += first ? 300 : 50;
+    give(world, "Stardust");
+    if (first) grant(world, world.legends.size - 1);
+    toast(
+      world,
+      g.name +
+        (first ? " discovered · +300 · New charm" : " · +50") +
+        " · Stardust secured",
+      5,
+    );
+  };
+  return world;
 }
 
 export function advance(world, dt) {
